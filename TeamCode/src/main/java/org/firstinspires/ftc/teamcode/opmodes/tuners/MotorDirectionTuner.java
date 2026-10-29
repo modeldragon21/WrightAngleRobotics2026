@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-@TeleOp(name="MotorDirectionTest", group="Tuners")
+@TeleOp(name = "MotorDirectionTest", group = "Tuners")
 public class MotorDirectionTuner extends LinearOpMode {
     private ElapsedTime runtime = new ElapsedTime();
 

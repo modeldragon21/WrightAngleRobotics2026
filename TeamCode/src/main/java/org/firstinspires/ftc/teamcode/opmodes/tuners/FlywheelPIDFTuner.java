@@ -15,8 +15,8 @@ public class FlywheelPIDFTuner extends OpMode {
     public double lowVelocity = 960;
     double currentTargetVelocity = highVelocity;
 
-    double F = 21; //27
-    double P = 10; //50
+    double F = 0; //21
+    double P = 0; //10
 
     double[] stepSizes = {10.0, 1.0, 0.1, 0.01, 0.001, 0.0001};
     int stepIndex = 0;

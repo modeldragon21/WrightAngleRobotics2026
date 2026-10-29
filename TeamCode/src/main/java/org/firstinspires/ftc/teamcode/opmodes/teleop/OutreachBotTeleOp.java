@@ -11,7 +11,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.config.OutreachBotConfig;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@TeleOp(name = "OutreachBotTeleOp", group = "Outreach")
+@TeleOp(name = "OutreachBotTeleOp", group = "OutreachBot")
 public class OutreachBotTeleOp extends OpMode {
     private Follower follower; //declare follower
 

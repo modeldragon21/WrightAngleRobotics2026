@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 
-@TeleOp(name = "CompBot2026Tuner", group = "Biobuzz")
+@TeleOp(name = "CompBot2026Tuner", group = "Tuners")
 public class CompBot2026Tuner extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;

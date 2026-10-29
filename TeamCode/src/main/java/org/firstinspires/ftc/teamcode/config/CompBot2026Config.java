@@ -49,7 +49,7 @@ public final class CompBot2026Config {
         public DcMotorEx.Direction flywheelDirection = DcMotorEx.Direction.REVERSE;
         public DcMotorEx.Direction flywheel2Direction = DcMotorEx.Direction.REVERSE;
 
-        public PIDFCoefficients flywheelPIDFCoefficients = new PIDFCoefficients(10,0,0,15);
+        public PIDFCoefficients flywheelPIDFCoefficients = new PIDFCoefficients(5,0,0,19.2);
 
         public double flowerIntakeRaisedPosition = 0.3644;
         public double flowerIntakeLoweredPosition = 1;
@@ -96,9 +96,10 @@ public final class CompBot2026Config {
 
     public static class Commands {
         public boolean shootRoutineActive = false;
-        public double targetRPM = 1160;
+        public double targetRPM = 1060;
 
         public Command startIntake = instant(() -> hardware.intake.setPower(1.0));
+        public Command reverseIntake = instant(() -> hardware.intake.setPower(-1.0));
         public Command stopIntake = instant(() -> hardware.intake.setPower(0.0));
 
         public Command openBlocker = instant(() -> hardware.blocker.setPosition(hardware.blockerOpenPosition));
@@ -132,15 +133,23 @@ public final class CompBot2026Config {
 
         public Command shootRoutine =
                 spinFlywheelToRPM(targetRPM)
-                        .then(openBlocker).then(waitMs(300))
+                        .then(openBlocker)
+                        .then(waitMs(300))
                         .then(startIntake)
                         .then(waitMs(2000)
                                 .then(stopFlywheel, stopIntake, closeBlocker));
 
         public void setFlywheelAndHood(double dist){
-            targetRPM = 1000; //replace with actual function
+            targetRPM = 1060; //replace with actual function
             Scheduler.schedule(setHoodPosition(hardware.hoodLowPosition)); //replace with actual function
         }
+
+        public Command resetBot =
+                stopFlywheel
+                        .with(closeBlocker)
+                        .with(stopIntake)
+                        .with(raiseFlowerIntake)
+                        .with(setHoodPosition(hardware.hoodLowPosition));
     }
 
     public static Field field = new Field();

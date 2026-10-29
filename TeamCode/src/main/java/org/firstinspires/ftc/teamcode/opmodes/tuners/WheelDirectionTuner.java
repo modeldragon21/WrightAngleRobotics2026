@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
-@TeleOp(name="WheelDirectionTest", group="Tuners")
+@TeleOp(name = "WheelDirectionTest", group = "Tuners")
 public class WheelDirectionTuner extends LinearOpMode {
 
     // Declare OpMode members for each of the 4 motors.

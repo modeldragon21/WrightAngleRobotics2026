@@ -11,13 +11,14 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@TeleOp(name = "BlueTeleOp", group = "Biobuzz")
+@TeleOp(name = "BlueTeleOp", group = "BlueTeleOp")
 public class BlueTeleOp extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private final CompBot2026Config.Field field = CompBot2026Config.field;
     private Follower follower;
-    private final Pose startPose = new Pose(85, 132, Math.toRadians(270)); //left side of bot 48 inches from blue garden side, facing towards blue hive
+    private final Pose startPose = new Pose(88, 133.5, Math.toRadians(270)); //left side of bot 48 inches from blue garden side, facing towards blue hive
+    private double speedMulti = 1;
     private double targetX;
     private double targetY;
     private boolean isTracking;
@@ -30,31 +31,44 @@ public class BlueTeleOp extends OpMode {
     public void init(){
         hardware.initializeHardware(hardwareMap);
 
-        Scheduler.schedule(commands.raiseFlowerIntake);
-        Scheduler.schedule(commands.closeBlocker);
-        Scheduler.schedule(commands.stopFlywheel);
-
         follower = Constants.create(hardwareMap);
         follower.setPose(startPose);
+        follower.update();
+
+        Scheduler.schedule(commands.resetBot);
+        Scheduler.execute();
+
+        telemetry.addLine("Initialized!");
     }
 
     @Override
     public void loop(){
         //get drive input
         DrivePowers powers = ManualDrive.fieldCentric(
-                -gamepad1.left_stick_y,
-                -gamepad1.left_stick_x,
-                -gamepad1.right_stick_x,
-                follower.pose().heading()
+                -gamepad1.left_stick_y * speedMulti,
+                -gamepad1.left_stick_x * speedMulti,
+                -gamepad1.right_stick_x * speedMulti,
+                follower.pose().heading() + Math.toRadians(180)
         );
 
         ManualDrive.driveOrHold(follower, powers); //send power to motors
         follower.update(); //update follower
         Pose robotPose = follower.pose(); //update current pose
 
+        //slow mode
+        if (gamepad1.right_bumper){
+            speedMulti = 0.25;
+        }
+        else {
+            speedMulti = 1.0;
+        }
+
         //intake motor
         if (gamepad2.a){
             Scheduler.schedule(commands.startIntake);
+        }
+        else if (gamepad2.y){
+            Scheduler.schedule(commands.reverseIntake);
         }
         else if (!commands.shootRoutineActive){
             Scheduler.schedule(commands.stopIntake);
