@@ -67,7 +67,7 @@ public class AutoTest extends LinearOpMode{
     public void runOpMode() {
         Scheduler.reset();
 
-        hardware.initializeHardware(hardwareMap);
+        hardware.initializeHardware(hardwareMap, false);
 
         follower = Constants.create(hardwareMap);
         follower.setPose(start);

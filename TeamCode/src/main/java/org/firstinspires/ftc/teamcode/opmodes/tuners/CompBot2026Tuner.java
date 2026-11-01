@@ -13,7 +13,7 @@ public class CompBot2026Tuner extends OpMode {
 
     @Override
     public void init(){
-        hardware.initializeHardware(hardwareMap);
+        hardware.initializeHardware(hardwareMap, false);
 
         Scheduler.schedule(commands.closeBlocker);
         Scheduler.schedule(commands.raiseFlowerIntake);
