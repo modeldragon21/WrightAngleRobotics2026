@@ -9,15 +9,17 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
+import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@TeleOp(name = "BlueTeleOp", group = "BlueTeleOp")
+@TeleOp(name = "BlueTeleOp", group = "Comp")
 public class BlueTeleOp extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private final CompBot2026Config.Field field = CompBot2026Config.field;
     private Follower follower;
-    private final Pose startPose = new Pose(88, 133.5, Math.toRadians(270)); //left side of bot 48 inches from blue garden side, facing towards blue hive
+    private final Pose startPose = new Pose(130, 47, Math.toRadians(180));
+    private final Pose defaultComparePose = new Pose(-1,-1,0);
     private double speedMulti = 1;
     private double targetX;
     private double targetY;
@@ -26,17 +28,33 @@ public class BlueTeleOp extends OpMode {
     private double deltaY;
     private double distToTarget;
     private double angleToTarget;
+    private String currentTarget = "None";
 
     @Override
     public void init(){
-        hardware.initializeHardware(hardwareMap);
+        Scheduler.reset();
+
+        hardware.initializeHardware(hardwareMap, false);
 
         follower = Constants.create(hardwareMap);
+
         follower.setPose(startPose);
+
+        /*
+        if (OpModeStorage.poseStored){
+            follower.setPose(OpModeStorage.autonomousEndPose);
+        }
+        else{
+            follower.setPose(startPose);
+        }
+        */
+
         follower.update();
 
         Scheduler.schedule(commands.resetBot);
         Scheduler.execute();
+
+        commands.targetRPM = 1160;
 
         telemetry.addLine("Initialized!");
     }
@@ -71,7 +89,7 @@ public class BlueTeleOp extends OpMode {
             Scheduler.schedule(commands.reverseIntake);
         }
         else if (!commands.shootRoutineActive){
-            Scheduler.schedule(commands.stopIntake);
+            Scheduler.schedule(commands.stopIntakeLoader);
         }
 
         //flower intake
@@ -88,14 +106,17 @@ public class BlueTeleOp extends OpMode {
         if (robotPose.y() < 50){
             targetX = field.blueTargetLowerX;
             targetY = field.blueTargetLowerY;
+            currentTarget = "Blue Lower";
             isTracking = true;
         }
         else if (robotPose.y() > 91){
             targetX = field.blueTargetUpperX;
             targetY = field.blueTargetUpperY;
+            currentTarget = "Blue Upper";
             isTracking = true;
         }
         else{
+            currentTarget = "None";
             isTracking = false;
         }
 
@@ -106,12 +127,26 @@ public class BlueTeleOp extends OpMode {
             distToTarget = Math.sqrt((deltaX * deltaX) + (deltaY * deltaY));
             angleToTarget = Math.atan2(deltaY, deltaX);
 
-            commands.setFlywheelAndHood(distToTarget);
+            //commands.setFlywheelAndHood(distToTarget);
 
-            //shoot routine
+            //start shoot routine if right trigger was pressed
             if (gamepad2.rightTriggerWasPressed()){
-                Scheduler.schedule(commands.shootRoutine);
+                Scheduler.schedule(commands.startShootRoutine);
             }
+        }
+
+        //if right trigger is no longer held, stop shoot routine
+        if (commands.shootRoutineActive && gamepad2.right_trigger == 0){
+            Scheduler.cancel(commands.startShootRoutine);
+            Scheduler.schedule(commands.stopShootRoutine);
+        }
+
+        //adjust RPM on the fly
+        if (gamepad2.dpadUpWasPressed()){
+            commands.targetRPM += 20;
+        }
+        if (gamepad2.dpadDownWasPressed()){
+            commands.targetRPM -= 20;
         }
 
         Scheduler.execute(); //update scheduler
@@ -120,9 +155,10 @@ public class BlueTeleOp extends OpMode {
         telemetry.addLine("Robot Data");
         telemetry.addData("Robot X", robotPose.x());
         telemetry.addData("Robot Y", robotPose.y());
-        telemetry.addData("Robot Heading", Math.toDegrees(robotPose.heading()));
+        telemetry.addData("Robot Heading", robotPose.heading());
         telemetry.addLine();
         telemetry.addLine("Targeting Data");
+        telemetry.addData("Current Target", currentTarget);
         telemetry.addData("Distance to Target", distToTarget);
         telemetry.addData("Angle to Target", angleToTarget);
         telemetry.addLine();
@@ -130,5 +166,11 @@ public class BlueTeleOp extends OpMode {
         telemetry.addData("Flywheel Target RPM", commands.targetRPM);
         telemetry.addData("Flywheel Actual RPM", hardware.flywheel.getVelocity());
         telemetry.addData("Hood Position", hardware.hood.getPosition());
+    }
+
+    @Override
+    public void stop(){
+        OpModeStorage.autonomousEndPose = null;
+        OpModeStorage.poseStored = false;
     }
 }

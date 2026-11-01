@@ -28,7 +28,7 @@ public class CompBot2026Tuner extends OpMode {
             Scheduler.schedule(commands.startIntake);
         }
         else if (!commands.shootRoutineActive){
-            Scheduler.schedule(commands.stopIntake);
+            Scheduler.schedule(commands.stopIntakeLoader);
         }
 
         /*
@@ -39,10 +39,6 @@ public class CompBot2026Tuner extends OpMode {
             Scheduler.schedule(commands.setHoodPosition(hardware.hoodLowPosition));
         }
         */
-
-        if (gamepad1.xWasPressed()){
-            Scheduler.schedule(commands.shootRoutine);
-        }
 
         if (gamepad1.dpad_up){
             Scheduler.schedule(commands.raiseFlowerIntake);

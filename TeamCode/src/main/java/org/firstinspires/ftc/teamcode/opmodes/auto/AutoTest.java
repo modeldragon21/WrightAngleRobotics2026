@@ -1,6 +1,5 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
-import static com.pedropathing.api.Paths.*;
 import com.pedropathing.api.Paths;
 
 import com.pedropathing.api.PoseFactory;
@@ -9,23 +8,30 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
+
+import static com.pedropathing.ivy.Scheduler.execute;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.*;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.pedropathing.paths.interpolator.Interpolator;
 
+import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
+@Disabled
 @Autonomous(name = "AutoTest", group = "Tests")
 public class AutoTest extends LinearOpMode{
+    private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
+    private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private Follower follower;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(88.3294, 133.8922, 90);
+    private final Pose start = poseFactory.of(88.3294, 133.8922, 270);
     private final Pose path1 = poseFactory.of(118.5, 94.5, 270);
     private final Pose point2 = poseFactory.of(118.5, 47, 270);
     private final Pose point3 = poseFactory.of(71, 22.5, 179.6652);
@@ -44,7 +50,12 @@ public class AutoTest extends LinearOpMode{
     public Command autoRoutine() {
         return sequential(
                 follow(follower, path1()),
+                commands.lowerFlowerIntake,
+                waitMs(500),
+                commands.raiseFlowerIntake,
+                commands.startIntake,
                 follow(follower, path2()),
+                commands.stopIntakeLoader,
                 follow(follower, path3()),
                 follow(follower, path4()),
                 follow(follower, path5()),
@@ -55,9 +66,15 @@ public class AutoTest extends LinearOpMode{
     @Override
     public void runOpMode() {
         Scheduler.reset();
+
+        hardware.initializeHardware(hardwareMap);
+
         follower = Constants.create(hardwareMap);
         follower.setPose(start);
         follower.update();
+
+        schedule(commands.resetBot);
+        execute();
 
         waitForStart();
         schedule(autoRoutine());

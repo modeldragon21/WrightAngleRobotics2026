@@ -4,7 +4,6 @@ import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 
 import com.pedropathing.ivy.Command;
-import com.pedropathing.ivy.Scheduler;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -49,7 +48,8 @@ public final class CompBot2026Config {
         public DcMotorEx.Direction flywheelDirection = DcMotorEx.Direction.REVERSE;
         public DcMotorEx.Direction flywheel2Direction = DcMotorEx.Direction.REVERSE;
 
-        public PIDFCoefficients flywheelPIDFCoefficients = new PIDFCoefficients(5,0,0,19.2);
+        public PIDFCoefficients teleopFlywheelPIDF = new PIDFCoefficients(10,0,0,19.2);
+        public PIDFCoefficients autoFlywheelPIDF = new PIDFCoefficients(10,0,0,17.2);
 
         public double flowerIntakeRaisedPosition = 0.3644;
         public double flowerIntakeLoweredPosition = 1;
@@ -60,7 +60,7 @@ public final class CompBot2026Config {
         public double hoodLowPosition = 1;
         public double hoodHighPosition = 0.65;
 
-        public void initializeHardware(HardwareMap hardwareMap){
+        public void initializeHardware(HardwareMap hardwareMap, boolean isAuto){
             frontLeft = hardwareMap.get(DcMotor.class, frontLeftName);
             frontLeft.setDirection(frontLeftDirection);
 
@@ -78,11 +78,18 @@ public final class CompBot2026Config {
 
             flywheel = hardwareMap.get(DcMotorEx.class, flywheelName);
             flywheel.setDirection(flywheelDirection);
-            flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, flywheelPIDFCoefficients);
 
             flywheel2 = hardwareMap.get(DcMotorEx.class, flywheel2Name);
             flywheel2.setDirection(flywheel2Direction);
-            flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, flywheelPIDFCoefficients);
+
+            if (isAuto){
+                flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, autoFlywheelPIDF);
+                flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, autoFlywheelPIDF);
+            }
+            else{
+                flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, teleopFlywheelPIDF);
+                flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, teleopFlywheelPIDF);
+            }
 
             hood = hardwareMap.get(Servo.class, hoodName);
 
@@ -96,11 +103,12 @@ public final class CompBot2026Config {
 
     public static class Commands {
         public boolean shootRoutineActive = false;
-        public double targetRPM = 1060;
+        public double targetRPM = 960;
 
         public Command startIntake = instant(() -> hardware.intake.setPower(1.0));
+        public Command startLoader = instant(() -> hardware.intake.setPower(0.75));
         public Command reverseIntake = instant(() -> hardware.intake.setPower(-1.0));
-        public Command stopIntake = instant(() -> hardware.intake.setPower(0.0));
+        public Command stopIntakeLoader = instant(() -> hardware.intake.setPower(0.0));
 
         public Command openBlocker = instant(() -> hardware.blocker.setPosition(hardware.blockerOpenPosition));
         public Command closeBlocker = instant(() -> hardware.blocker.setPosition(hardware.blockerClosedPosition));
@@ -119,8 +127,9 @@ public final class CompBot2026Config {
                         hardware.flywheel.setVelocity(target);
                         hardware.flywheel2.setVelocity(target);
                     })
-                    .setDone(() -> Math.abs(target - hardware.flywheel.getVelocity()) <= 40);
+                    .setDone(() -> Math.abs(target - hardware.flywheel.getVelocity()) <= 20);
         }
+
         public Command stopFlywheel = instant(() -> {
             hardware.flywheel.setVelocity(0);
             hardware.flywheel2.setVelocity(0);
@@ -131,25 +140,51 @@ public final class CompBot2026Config {
             return instant(() -> hardware.hood.setPosition(pos));
         }
 
-        public Command shootRoutine =
+        public Command startShootRoutine =
                 spinFlywheelToRPM(targetRPM)
                         .then(openBlocker)
+                        .then(waitMs(100))
+                        .then(startLoader);
+
+        public Command startAutoShootRoutine =
+                spinFlywheelToRPM(targetRPM)
+                        .then(startLoader)
                         .then(waitMs(300))
-                        .then(startIntake)
-                        .then(waitMs(2000)
-                                .then(stopFlywheel, stopIntake, closeBlocker));
+                        .then(stopIntakeLoader)
+                        .then(openBlocker)
+                        .then(waitMs(100))
+                        //first shot
+                        .then(startLoader)
+                        .then(waitMs(400))
+                        .then(stopIntakeLoader)
+                        .then(waitMs(200))
+                        //second shot
+                        .then(startLoader)
+                        .then(waitMs(600))
+                        .then(stopIntakeLoader)
+                        .then(waitMs(200))
+                        //third shot
+                        .then(startLoader)
+                        .then(waitMs(600))
+                        .then(stopIntakeLoader)
+                        .then(waitMs(200))
+                        //shoot until end
+                        .then(startLoader);
+
+        public Command stopShootRoutine =
+                stopFlywheel.with(stopIntakeLoader).with(closeBlocker);
 
         public void setFlywheelAndHood(double dist){
-            targetRPM = 1060; //replace with actual function
-            Scheduler.schedule(setHoodPosition(hardware.hoodLowPosition)); //replace with actual function
+            targetRPM = 1160; //replace with actual function
+            //Scheduler.schedule(setHoodPosition(hardware.hoodLowPosition)); //replace with actual function
         }
 
         public Command resetBot =
                 stopFlywheel
                         .with(closeBlocker)
-                        .with(stopIntake)
-                        .with(raiseFlowerIntake)
-                        .with(setHoodPosition(hardware.hoodLowPosition));
+                        .with(stopIntakeLoader)
+                        .with(raiseFlowerIntake);
+                        //.with(setHoodPosition(hardware.hoodLowPosition));
     }
 
     public static Field field = new Field();
