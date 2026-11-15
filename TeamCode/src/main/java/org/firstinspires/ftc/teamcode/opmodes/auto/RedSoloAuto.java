@@ -15,13 +15,15 @@ import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "RedSoloAuto", group = "RedAutos")
+@Disabled
+@Autonomous(name = "RedSoloAuto", group = "RedAutos", preselectTeleOp = "RedTeleOp")
 public class RedSoloAuto extends LinearOpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
@@ -99,36 +101,33 @@ public class RedSoloAuto extends LinearOpMode {
         follower.update();
 
         schedule(commands.resetBot);
+        schedule(commands.setHoodPosition(0.9));
         execute();
 
-        commands.targetRPM = 1060;
+        commands.targetRPM = 1160;
 
         waitForStart();
         schedule(autoRoutine());
 
-        try {
-            while (opModeIsActive()) {
-                follower.update();
-                Scheduler.execute();
+        while (opModeIsActive()) {
+            follower.update();
+            Scheduler.execute();
 
-                telemetry.addData("x", follower.pose().x());
-                telemetry.addData("y", follower.pose().y());
-                telemetry.addData("heading", follower.pose().heading());
+            telemetry.addData("x", follower.pose().x());
+            telemetry.addData("y", follower.pose().y());
+            telemetry.addData("heading", follower.pose().heading());
 
-                if (follower.currentPath() != null) {
-                    telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
-                    telemetry.addData("Path number", follower.pathIndex());
-                }
-
-                telemetry.update();
+            if (follower.currentPath() != null) {
+                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
+                telemetry.addData("Path number", follower.pathIndex());
             }
-        }
-        finally {
-            //saves position at end of auto to be used in teleop
-            OpModeStorage.autonomousEndPose = follower.pose();
-            OpModeStorage.poseStored = true;
+
+            telemetry.update();
         }
 
+        //saves position at end of auto to be used in teleop
+        OpModeStorage.autonomousEndPose = follower.pose();
+        OpModeStorage.poseStored = true;
     }
 
     public Path path1() {

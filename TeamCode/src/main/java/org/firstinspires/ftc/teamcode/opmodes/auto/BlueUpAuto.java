@@ -78,28 +78,25 @@ public class BlueUpAuto extends LinearOpMode {
         waitForStart();
         schedule(autoRoutine());
 
-        try {
-            while (opModeIsActive()) {
-                follower.update();
-                Scheduler.execute();
+        while (opModeIsActive()) {
+            follower.update();
+            Scheduler.execute();
 
-                telemetry.addData("x", follower.pose().x());
-                telemetry.addData("y", follower.pose().y());
-                telemetry.addData("heading", follower.pose().heading());
+            telemetry.addData("x", follower.pose().x());
+            telemetry.addData("y", follower.pose().y());
+            telemetry.addData("heading", follower.pose().heading());
 
-                if (follower.currentPath() != null) {
-                    telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
-                    telemetry.addData("Path number", follower.pathIndex());
-                }
-
-                telemetry.update();
+            if (follower.currentPath() != null) {
+                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
+                telemetry.addData("Path number", follower.pathIndex());
             }
+
+            telemetry.update();
         }
-        finally {
-            //saves position at end of auto to be used in teleop
-            OpModeStorage.autonomousEndPose = follower.pose();
-            OpModeStorage.poseStored = true;
-        }
+
+        //saves position at end of auto to be used in teleop
+        OpModeStorage.autonomousEndPose = follower.pose();
+        OpModeStorage.poseStored = true;
     }
 
     public Path path1() {

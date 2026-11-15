@@ -9,7 +9,6 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 @TeleOp(name = "FlywheelPIDFTuner", group = "Tuners")
 public class FlywheelPIDFTuner extends OpMode {
     public DcMotorEx flywheel;
-    public DcMotorEx flywheel2;
 
     public double highVelocity = 1160;
     public double lowVelocity = 960;
@@ -24,18 +23,13 @@ public class FlywheelPIDFTuner extends OpMode {
     public void init(){
         //set up flywheel motor
         flywheel = hardwareMap.get(DcMotorEx.class, "flywheel");
-        flywheel2 = hardwareMap.get(DcMotorEx.class, "flywheel2");
 
         flywheel.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-        flywheel2.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
-
         flywheel.setDirection(DcMotorEx.Direction.REVERSE);
-        flywheel2.setDirection(DcMotorEx.Direction.REVERSE);
 
         //set starting coefficients
         PIDFCoefficients pidfCoefficients = new PIDFCoefficients(P, 0.0, 0.0, F);
         flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
-        flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
 
         telemetry.addLine("Initialized!");
     }
@@ -96,11 +90,10 @@ public class FlywheelPIDFTuner extends OpMode {
         //set new coefficients
         PIDFCoefficients pidfCoefficients = new PIDFCoefficients(P, 0.0, 0.0, F);
         flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
-        flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, pidfCoefficients);
 
         //set new velocity
         flywheel.setVelocity(currentTargetVelocity);
-        flywheel2.setVelocity(currentTargetVelocity);
+        //flywheel2.setPower(flywheel.getPower());
 
         //get actual velocity from motor
         double currentVelocity = flywheel.getVelocity();
@@ -110,6 +103,7 @@ public class FlywheelPIDFTuner extends OpMode {
 
         telemetry.addData("Target Velocity", currentTargetVelocity);
         telemetry.addData("Current Velocity", "%.2f", currentVelocity);
+        telemetry.addData("Current Power", flywheel.getPower());
         telemetry.addData("Error", "%.2f", error);
         telemetry.addLine("------------------------------");
         telemetry.addData("Tuning P", "%.4f (D-Pad U/D)", P);

@@ -4,11 +4,17 @@ import static com.pedropathing.ivy.commands.Commands.instant;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
 
 import com.pedropathing.ivy.Command;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class CompBot2026Config {
     private CompBot2026Config(){
@@ -22,12 +28,12 @@ public final class CompBot2026Config {
         public DcMotor frontRight;
         public DcMotor backLeft;
         public DcMotor backRight;
-        public DcMotor intake;
+        public DcMotorEx intake;
         public DcMotorEx flywheel;
-        public DcMotorEx flywheel2;
         public Servo hood;
         public Servo blocker;
         public Servo flowerIntake;
+        public Limelight3A limelight;
 
         public String frontLeftName = "frontLeft";
         public String frontRightName = "frontRight";
@@ -35,30 +41,31 @@ public final class CompBot2026Config {
         public String backRightName = "backRight";
         public String intakeName = "intake";
         public String flywheelName = "flywheel";
-        public String flywheel2Name = "flywheel2";
         public String hoodName = "hood";
         public String blockerName = "blocker";
         public String flowerIntakeName = "flowerIntake";
+        public String limelightName = "limelight";
 
         public DcMotor.Direction frontLeftDirection = DcMotor.Direction.REVERSE;
         public DcMotor.Direction frontRightDirection = DcMotor.Direction.FORWARD;
         public DcMotor.Direction backLeftDirection = DcMotor.Direction.FORWARD;
         public DcMotor.Direction backRightDirection = DcMotor.Direction.FORWARD;
-        public DcMotor.Direction intakeDirection = DcMotor.Direction.FORWARD;
+        public DcMotor.Direction intakeDirection = DcMotorEx.Direction.FORWARD;
         public DcMotorEx.Direction flywheelDirection = DcMotorEx.Direction.REVERSE;
-        public DcMotorEx.Direction flywheel2Direction = DcMotorEx.Direction.REVERSE;
 
-        public PIDFCoefficients teleopFlywheelPIDF = new PIDFCoefficients(10,0,0,19.2);
-        public PIDFCoefficients autoFlywheelPIDF = new PIDFCoefficients(10,0,0,17.2);
+        public PIDFCoefficients teleopFlywheelPIDF = new PIDFCoefficients(150,0,0,37.5); //80, 0, 0, 35
+        public PIDFCoefficients autoFlywheelPIDF1 = new PIDFCoefficients(150,0,0,33.5);
+        public PIDFCoefficients autoFlywheelPIDF2 = new PIDFCoefficients(150,0,0,31);
+        public PIDFCoefficients intakePIDF = new PIDFCoefficients(15, 0, 0, 15);
 
-        public double flowerIntakeRaisedPosition = 0.3644;
-        public double flowerIntakeLoweredPosition = 1;
+        public double flowerIntakeRaisedPosition = 0.16;
+        public double flowerIntakeLoweredPosition = 0.8106;
 
-        public double blockerOpenPosition = 0.07;
-        public double blockerClosedPosition = 0.49;
+        public double blockerOpenPosition = 0.9;
+        public double blockerClosedPosition = 0.40;
 
         public double hoodLowPosition = 1;
-        public double hoodHighPosition = 0.65;
+        public double hoodHighPosition = 0.63;
 
         public void initializeHardware(HardwareMap hardwareMap, boolean isAuto){
             frontLeft = hardwareMap.get(DcMotor.class, frontLeftName);
@@ -73,22 +80,18 @@ public final class CompBot2026Config {
             backRight = hardwareMap.get(DcMotor.class, backRightName);
             backRight.setDirection(backRightDirection);
 
-            intake = hardwareMap.get(DcMotor.class, intakeName);
+            intake = hardwareMap.get(DcMotorEx.class, intakeName);
             intake.setDirection(intakeDirection);
+            intake.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, intakePIDF);
 
             flywheel = hardwareMap.get(DcMotorEx.class, flywheelName);
             flywheel.setDirection(flywheelDirection);
 
-            flywheel2 = hardwareMap.get(DcMotorEx.class, flywheel2Name);
-            flywheel2.setDirection(flywheel2Direction);
-
             if (isAuto){
-                flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, autoFlywheelPIDF);
-                flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, autoFlywheelPIDF);
+                flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, autoFlywheelPIDF1);
             }
             else{
                 flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, teleopFlywheelPIDF);
-                flywheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, teleopFlywheelPIDF);
             }
 
             hood = hardwareMap.get(Servo.class, hoodName);
@@ -96,6 +99,8 @@ public final class CompBot2026Config {
             blocker = hardwareMap.get(Servo.class, blockerName);
 
             flowerIntake = hardwareMap.get(Servo.class, flowerIntakeName);
+
+            //limelight = hardwareMap.get(Limelight3A.class, limelightName);
         }
     }
 
@@ -104,11 +109,15 @@ public final class CompBot2026Config {
     public static class Commands {
         public boolean shootRoutineActive = false;
         public double targetRPM = 960;
+        public double rpmOffset = 0;
 
         public Command startIntake = instant(() -> hardware.intake.setPower(1.0));
-        public Command startLoader = instant(() -> hardware.intake.setPower(0.75));
+        public Command startLoader = instant(() -> hardware.intake.setVelocity(500));
         public Command reverseIntake = instant(() -> hardware.intake.setPower(-1.0));
-        public Command stopIntakeLoader = instant(() -> hardware.intake.setPower(0.0));
+        public Command stopIntakeLoader = instant(() -> {
+            hardware.intake.setVelocity(0);
+            hardware.intake.setPower(0.0);
+        });
 
         public Command openBlocker = instant(() -> hardware.blocker.setPosition(hardware.blockerOpenPosition));
         public Command closeBlocker = instant(() -> hardware.blocker.setPosition(hardware.blockerClosedPosition));
@@ -116,23 +125,28 @@ public final class CompBot2026Config {
         public Command raiseFlowerIntake = instant(() -> hardware.flowerIntake.setPosition(hardware.flowerIntakeRaisedPosition));
         public Command lowerFlowerIntake = instant(() -> hardware.flowerIntake.setPosition(hardware.flowerIntakeLoweredPosition));
 
+        public Command switchPIDF(){
+            return instant(() -> hardware.flywheel.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, hardware.autoFlywheelPIDF2));
+        }
+
+        public Command setTargetRPM(double target){
+            return instant(() -> targetRPM = target);
+        }
+
         public Command spinFlywheelToRPM(double target){
             return Command.build()
                     .setStart(() -> {
                         hardware.flywheel.setVelocity(target);
-                        hardware.flywheel2.setVelocity(target);
                         shootRoutineActive = true;
                     })
                     .setExecute(() -> {
                         hardware.flywheel.setVelocity(target);
-                        hardware.flywheel2.setVelocity(target);
                     })
-                    .setDone(() -> Math.abs(target - hardware.flywheel.getVelocity()) <= 20);
+                    .setDone(() -> Math.abs(target - hardware.flywheel.getVelocity()) <= 40);
         }
 
         public Command stopFlywheel = instant(() -> {
             hardware.flywheel.setVelocity(0);
-            hardware.flywheel2.setVelocity(0);
             shootRoutineActive = false;
         });
 
@@ -140,11 +154,79 @@ public final class CompBot2026Config {
             return instant(() -> hardware.hood.setPosition(pos));
         }
 
-        public Command startShootRoutine =
-                spinFlywheelToRPM(targetRPM)
+        public Command waitForShot = Command.build()
+                .setDone(() -> (targetRPM + rpmOffset) - hardware.flywheel.getVelocity() > 80);
+
+        public Command waitForFlywheel = Command.build()
+                .setDone(() -> Math.abs((targetRPM + rpmOffset) - hardware.flywheel.getVelocity()) <= 20);
+
+        public Command stopShootRoutine =
+                stopFlywheel.with(stopIntakeLoader).with(closeBlocker);
+
+        public Command teleOpShootRoutine =
+                spinFlywheelToRPM(targetRPM + rpmOffset)
                         .then(openBlocker)
-                        .then(waitMs(100))
-                        .then(startLoader);
+
+                        //shot 1
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //shot 2
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //shot 3
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //shot 4
+                        .then(startIntake)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //just in case
+                        .then(startIntake)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+
+                        .then(stopShootRoutine);
+
+        public Command startShootRoutine =
+                spinFlywheelToRPM(targetRPM + rpmOffset)
+                        .then(openBlocker)
+
+                        //shot 1
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //shot 2
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //shot 3
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+                        .then(waitForFlywheel)
+
+                        //shot 4
+                        .then(startLoader)
+                        .then(waitForShot)
+                        .then(stopIntakeLoader)
+
+                        .then(stopShootRoutine);
+
 
         public Command startAutoShootRoutine =
                 spinFlywheelToRPM(targetRPM)
@@ -171,20 +253,56 @@ public final class CompBot2026Config {
                         //shoot until end
                         .then(startLoader);
 
-        public Command stopShootRoutine =
-                stopFlywheel.with(stopIntakeLoader).with(closeBlocker);
-
         public void setFlywheelAndHood(double dist){
             targetRPM = 1160; //replace with actual function
             //Scheduler.schedule(setHoodPosition(hardware.hoodLowPosition)); //replace with actual function
         }
 
+        public String checkForHiveCell(){
+            hardware.limelight.start();
+            LLResult result = hardware.limelight.getLatestResult();
+
+            if (result != null && result.isValid()){
+                List<Integer> tagIds = new ArrayList<>();
+
+                for (LLResultTypes.FiducialResult fiducial : result.getFiducialResults()) {
+                    tagIds.add(fiducial.getFiducialId());
+                }
+
+                if (tagIds.contains(35) || tagIds.contains(36)){
+                    hardware.limelight.pause();
+                    return "redLower";
+                }
+                else if (tagIds.contains(31) || tagIds.contains(32)){
+                    hardware.limelight.pause();
+                    return "redUpper";
+                }
+                else if (tagIds.contains(39) || tagIds.contains(40)){
+                    hardware.limelight.pause();
+                    return "blueLower";
+                }
+                else if (tagIds.contains(43) || tagIds.contains(44)){
+                    hardware.limelight.pause();
+                    return "blueUpper";
+                }
+                else{
+                    hardware.limelight.pause();
+                    return null;
+                }
+            }
+            else{
+                hardware.limelight.pause();
+                return null;
+            }
+        }
+
+
         public Command resetBot =
                 stopFlywheel
                         .with(closeBlocker)
                         .with(stopIntakeLoader)
-                        .with(raiseFlowerIntake);
-                        //.with(setHoodPosition(hardware.hoodLowPosition));
+                        .with(raiseFlowerIntake)
+                        .with(setHoodPosition(hardware.hoodLowPosition));
     }
 
     public static Field field = new Field();

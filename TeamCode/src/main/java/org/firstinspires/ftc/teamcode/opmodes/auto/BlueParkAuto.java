@@ -29,7 +29,7 @@ public class BlueParkAuto extends LinearOpMode {
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     private final Pose start = poseFactory.of(135, 6, 180);
-    private final Pose path1 = poseFactory.of(130, 47, 180);
+    private final Pose path1 = poseFactory.of(129, 22, 180);
 
     // Autonomous routine
     public Command autoRoutine() {
@@ -54,28 +54,25 @@ public class BlueParkAuto extends LinearOpMode {
         waitForStart();
         schedule(autoRoutine());
 
-        try {
-            while (opModeIsActive()) {
-                follower.update();
-                Scheduler.execute();
+        while (opModeIsActive()) {
+            follower.update();
+            Scheduler.execute();
 
-                telemetry.addData("x", follower.pose().x());
-                telemetry.addData("y", follower.pose().y());
-                telemetry.addData("heading", follower.pose().heading());
+            telemetry.addData("x", follower.pose().x());
+            telemetry.addData("y", follower.pose().y());
+            telemetry.addData("heading", follower.pose().heading());
 
-                if (follower.currentPath() != null) {
-                    telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
-                    telemetry.addData("Path number", follower.pathIndex());
-                }
-
-                telemetry.update();
+            if (follower.currentPath() != null) {
+                telemetry.addData("Current path distance remaining", follower.distanceToEndpoint());
+                telemetry.addData("Path number", follower.pathIndex());
             }
+
+            telemetry.update();
         }
-        finally {
-            //saves position at end of auto to be used in teleop
-            OpModeStorage.autonomousEndPose = follower.pose();
-            OpModeStorage.poseStored = true;
-        }
+
+        //saves position at end of auto to be used in teleop
+        OpModeStorage.autonomousEndPose = follower.pose();
+        OpModeStorage.poseStored = true;
     }
 
     public Path path1() {
