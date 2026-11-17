@@ -151,13 +151,17 @@ public class MainTeleOp extends OpMode {
             }
         }
 
+        double xVel = follower.velocity().vx;
+        double yVel = follower.velocity().vy;
+
         //if tracking, update values
         if (isTracking){
-            deltaX = targetX - robotPose.x();
-            deltaY = targetY - robotPose.y();
+            deltaX = (targetX - (0.75 * xVel)) - robotPose.x();
+            deltaY = (targetY - (0.75 * yVel)) - robotPose.y();
             distToTarget = Math.sqrt((deltaX * deltaX) + (deltaY * deltaY));
-            angleToTarget = Math.atan2(deltaY, deltaX);
+            angleToTarget = Math.toDegrees(Math.atan2(deltaY, deltaX));
 
+            commands.aimTurret(angleToTarget, robotPose.heading());
             //commands.setFlywheelAndHood(distToTarget);
 
             //start shoot routine if right trigger was pressed
@@ -194,6 +198,8 @@ public class MainTeleOp extends OpMode {
         telemetry.addData("Robot X", robotPose.x());
         telemetry.addData("Robot Y", robotPose.y());
         telemetry.addData("Robot Heading", robotPose.heading());
+        telemetry.addData("X Velocity", xVel);
+        telemetry.addData("Y Velocity", yVel);
         telemetry.addData("Alliance", alliance);
         telemetry.addLine();
         telemetry.addLine("Targeting Data");

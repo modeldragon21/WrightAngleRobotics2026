@@ -33,6 +33,8 @@ public final class CompBot2026Config {
         public Servo hood;
         public Servo blocker;
         public Servo flowerIntake;
+        public Servo turretLeft;
+        public Servo turretRight;
         public Limelight3A limelight;
 
         public String frontLeftName = "frontLeft";
@@ -44,6 +46,8 @@ public final class CompBot2026Config {
         public String hoodName = "hood";
         public String blockerName = "blocker";
         public String flowerIntakeName = "flowerIntake";
+        public String turretLeftName = "turretLeft";
+        public String turretRightName = "turretRight";
         public String limelightName = "limelight";
 
         public DcMotor.Direction frontLeftDirection = DcMotor.Direction.REVERSE;
@@ -100,6 +104,9 @@ public final class CompBot2026Config {
 
             flowerIntake = hardwareMap.get(Servo.class, flowerIntakeName);
 
+            turretLeft = hardwareMap.get(Servo.class, turretLeftName);
+            turretRight = hardwareMap.get(Servo.class, turretRightName);
+
             //limelight = hardwareMap.get(Limelight3A.class, limelightName);
         }
     }
@@ -133,17 +140,15 @@ public final class CompBot2026Config {
             return instant(() -> targetRPM = target);
         }
 
-        public Command spinFlywheelToRPM(double target){
-            return Command.build()
+        public Command startFlywheel = Command.build()
                     .setStart(() -> {
-                        hardware.flywheel.setVelocity(target);
+                        hardware.flywheel.setVelocity(targetRPM + rpmOffset);
                         shootRoutineActive = true;
                     })
                     .setExecute(() -> {
-                        hardware.flywheel.setVelocity(target);
+                        hardware.flywheel.setVelocity(targetRPM + rpmOffset);
                     })
-                    .setDone(() -> Math.abs(target - hardware.flywheel.getVelocity()) <= 40);
-        }
+                    .setDone(() -> Math.abs((targetRPM + rpmOffset) - hardware.flywheel.getVelocity()) <= 40);
 
         public Command stopFlywheel = instant(() -> {
             hardware.flywheel.setVelocity(0);
@@ -152,6 +157,25 @@ public final class CompBot2026Config {
 
         public Command setHoodPosition(double pos){
             return instant(() -> hardware.hood.setPosition(pos));
+        }
+
+        public void aimTurret(double angleToTarget, double robotHeading){
+            double servoAngle = (180 - angleToTarget + robotHeading) / 360;
+
+            if (servoAngle > 1){
+                servoAngle -= 1;
+            }
+            else if (servoAngle < 0){
+                servoAngle += 1;
+            }
+
+            hardware.turretLeft.setPosition(servoAngle);
+            hardware.turretRight.setPosition(servoAngle);
+        }
+
+        public void setFlywheelAndHood(double dist){
+            targetRPM = 1020; //replace with actual function
+            hardware.hood.setPosition(0.9); //replace with actual function
         }
 
         public Command waitForShot = Command.build()
@@ -164,7 +188,7 @@ public final class CompBot2026Config {
                 stopFlywheel.with(stopIntakeLoader).with(closeBlocker);
 
         public Command teleOpShootRoutine =
-                spinFlywheelToRPM(targetRPM + rpmOffset)
+                startFlywheel
                         .then(openBlocker)
 
                         //shot 1
@@ -199,7 +223,7 @@ public final class CompBot2026Config {
                         .then(stopShootRoutine);
 
         public Command startShootRoutine =
-                spinFlywheelToRPM(targetRPM + rpmOffset)
+                startFlywheel
                         .then(openBlocker)
 
                         //shot 1
@@ -227,36 +251,12 @@ public final class CompBot2026Config {
 
                         .then(stopShootRoutine);
 
-
-        public Command startAutoShootRoutine =
-                spinFlywheelToRPM(targetRPM)
-                        .then(startLoader)
-                        .then(waitMs(300))
-                        .then(stopIntakeLoader)
-                        .then(openBlocker)
-                        .then(waitMs(100))
-                        //first shot
-                        .then(startLoader)
-                        .then(waitMs(400))
-                        .then(stopIntakeLoader)
-                        .then(waitMs(200))
-                        //second shot
-                        .then(startLoader)
-                        .then(waitMs(600))
-                        .then(stopIntakeLoader)
-                        .then(waitMs(200))
-                        //third shot
-                        .then(startLoader)
-                        .then(waitMs(600))
-                        .then(stopIntakeLoader)
-                        .then(waitMs(200))
-                        //shoot until end
-                        .then(startLoader);
-
-        public void setFlywheelAndHood(double dist){
-            targetRPM = 1160; //replace with actual function
-            //Scheduler.schedule(setHoodPosition(hardware.hoodLowPosition)); //replace with actual function
-        }
+        public Command resetBot =
+                stopFlywheel
+                        .with(closeBlocker)
+                        .with(stopIntakeLoader)
+                        .with(raiseFlowerIntake)
+                        .with(setHoodPosition(hardware.hoodLowPosition));
 
         public String checkForHiveCell(){
             hardware.limelight.start();
@@ -295,14 +295,6 @@ public final class CompBot2026Config {
                 return null;
             }
         }
-
-
-        public Command resetBot =
-                stopFlywheel
-                        .with(closeBlocker)
-                        .with(stopIntakeLoader)
-                        .with(raiseFlowerIntake)
-                        .with(setHoodPosition(hardware.hoodLowPosition));
     }
 
     public static Field field = new Field();
