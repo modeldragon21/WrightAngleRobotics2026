@@ -6,10 +6,6 @@ import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
-
-import com.acmerobotics.dashboard.FtcDashboard;
-import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
@@ -30,17 +26,22 @@ public class MainTeleOp extends OpMode {
     private double deltaY;
     private double distToTarget;
     private double angleToTarget;
+    private double turretPointOffset;
     private String currentTarget = "None";
     public String alliance;
+    private int distanceSensorCounter = 0;
+    private boolean vibrated = false;
+    private boolean flowerIntakeRaised = true;
+    private boolean turretInDangerZone = false;
 
     @Override
     public void init(){
         Scheduler.reset();
 
-        hardware.initializeHardware(hardwareMap, false);
+        hardware.initializeHardware(hardwareMap);
+        hardware.limelight.stop();
 
         follower = Constants.create(hardwareMap);
-
         follower.setPose(startPose);
 
         /*
@@ -57,10 +58,13 @@ public class MainTeleOp extends OpMode {
         Scheduler.schedule(commands.resetBot);
         Scheduler.execute();
 
-        Scheduler.schedule(commands.setHoodPosition(0.713));
+        Scheduler.schedule(commands.setHoodPosition(0.3));
         Scheduler.execute();
 
-        commands.targetRPM = 1040;
+        commands.targetRPM = 1700;
+        commands.rpmOffset = 0;
+        commands.hoodOffset = 0;
+        commands.turretOffset = 0;
 
         telemetry.addLine("Initialized!");
     }
@@ -87,68 +91,155 @@ public class MainTeleOp extends OpMode {
             speedMulti = 1.0;
         }
 
-        //intake motor
-        if (gamepad2.a){
-            Scheduler.schedule(commands.startIntake);
-        }
-        else if (gamepad2.y){
-            Scheduler.schedule(commands.reverseIntake);
-        }
-        else if (!commands.shootRoutineActive){
-            Scheduler.schedule(commands.stopIntakeLoader);
+        //relocalization
+        if (gamepad1.b){
+            if (gamepad1.dpadUpWasPressed()){
+                if (alliance.equals("blue")){
+                    follower.setPose(field.blueRelocalizePointUp);
+                }
+                else{
+                    follower.setPose(field.redRelocalizePointUp);
+                }
+            }
+            if (gamepad1.dpadLeftWasPressed()){
+                if (alliance.equals("blue")){
+                    follower.setPose(field.blueRelocalizePointLeft);
+                }
+                else{
+                    follower.setPose(field.redRelocalizePointLeft);
+                }
+            }
+            if (gamepad1.dpadDownWasPressed()){
+                if (alliance.equals("blue")){
+                    follower.setPose(field.blueRelocalizePointDown);
+                }
+                else{
+                    follower.setPose(field.redRelocalizePointDown);
+                }
+            }
+            if (gamepad1.dpadRightWasPressed()){
+                if (alliance.equals("blue")){
+                    follower.setPose(field.blueRelocalizePointRight);
+                }
+                else{
+                    follower.setPose(field.redRelocalizePointRight);
+                }
+            }
         }
 
         //flower intake
         if (gamepad1.aWasPressed()){
-            if (Math.abs(hardware.flowerIntake.getPosition() - hardware.flowerIntakeRaisedPosition) < 0.05){
+            if (flowerIntakeRaised){
+                Scheduler.cancel(commands.raiseFlowerIntake);
                 Scheduler.schedule(commands.lowerFlowerIntake);
+                flowerIntakeRaised = false;
             }
             else{
+                Scheduler.cancel(commands.lowerFlowerIntake);
                 Scheduler.schedule(commands.raiseFlowerIntake);
+                flowerIntakeRaised = true;
             }
         }
 
-        if (alliance.equals("blue")){
-            //figure out target (blue)
-            if (robotPose.y() < 50){
+        if (gamepad1.yWasPressed()){
+            commands.turretOffset = 0;
+
+            if (alliance.equals("red")){
+                follower.setPose(new Pose (follower.pose().x(), follower.pose().y(), Math.toDegrees(0)));
+            }
+            else{
+                follower.setPose(new Pose (follower.pose().x(), follower.pose().y(), Math.toDegrees(180)));
+            }
+        }
+
+        //intake motor
+        if (gamepad2.a){
+            Scheduler.schedule(commands.startIntake);
+            Scheduler.schedule(commands.stopLoader);
+            Scheduler.schedule(commands.closeBlocker);
+        }
+        else if (gamepad2.y){
+            Scheduler.schedule(commands.reverseIntake);
+            Scheduler.schedule(commands.reverseLoader);
+            Scheduler.schedule(commands.openBlocker);
+        }
+        else if (!commands.shootRoutineActive){
+            Scheduler.schedule(commands.stopIntake);
+            Scheduler.schedule(commands.stopLoader);
+            Scheduler.schedule(commands.closeBlocker);
+        }
+
+        //toggle flywheel on / off
+        if (gamepad2.leftBumperWasPressed()){
+            if (commands.flywheelOn){
+                Scheduler.cancel(commands.startFlywheel);
+                Scheduler.cancel(commands.updateFlywheel);
+                Scheduler.schedule(commands.stopFlywheel);
+            }
+            else{
+                Scheduler.schedule(commands.startFlywheel);
+            }
+        }
+
+        //if right trigger is not held, stop shoot routine
+        if (commands.shootRoutineActive && gamepad2.right_trigger == 0){
+            Scheduler.cancel(commands.startShootRoutine);
+            Scheduler.schedule(commands.stopShootRoutine);
+        }
+
+        //adjust RPM offset
+        if (gamepad2.dpadUpWasPressed()){
+            commands.rpmOffset += 10;
+        }
+        if (gamepad2.dpadDownWasPressed()){
+            commands.rpmOffset -= 10;
+        }
+
+        //adjust turret aim offset (in case of skipping)
+        if (gamepad2.dpad_left){
+            commands.turretOffset -= 1;
+        }
+        if (gamepad2.dpad_right){
+            commands.turretOffset += 1;
+        }
+
+        //adjust hood
+        if (gamepad2.left_stick_y > 0.8){
+            commands.hoodOffset += 0.005;
+        }
+        if (gamepad2.left_stick_y < -0.8){
+            commands.hoodOffset -= 0.005;
+        }
+
+        currentTarget = commands.getTarget(alliance, robotPose.y());
+
+        if (currentTarget != null){
+            if (currentTarget.equals("Blue Lower")){
                 targetX = field.blueTargetLowerX;
                 targetY = field.blueTargetLowerY;
-                //hardware.limelight.pipelineSwitch(2);
-                currentTarget = "Blue Lower";
                 isTracking = true;
             }
-            else if (robotPose.y() > 91){
+            else if (currentTarget.equals("Blue Upper")){
                 targetX = field.blueTargetUpperX;
                 targetY = field.blueTargetUpperY;
-                //hardware.limelight.pipelineSwitch(3);
-                currentTarget = "Blue Upper";
+                isTracking = true;
+            }
+            else if (currentTarget.equals("Red Lower")){
+                targetX = field.redTargetLowerX;
+                targetY = field.redTargetLowerY;
+                isTracking = true;
+            }
+            else if (currentTarget.equals("Red Upper")){
+                targetX = field.redTargetUpperX;
+                targetY = field.redTargetUpperY;
                 isTracking = true;
             }
             else{
-                currentTarget = "None";
                 isTracking = false;
             }
         }
         else{
-            //figure out target (red)
-            if (robotPose.y() < 50){
-                targetX = field.redTargetLowerX;
-                targetY = field.redTargetLowerY;
-                //hardware.limelight.pipelineSwitch(0);
-                currentTarget = "Red Lower";
-                isTracking = true;
-            }
-            else if (robotPose.y() > 91){
-                targetX = field.redTargetUpperX;
-                targetY = field.redTargetUpperY;
-                //hardware.limelight.pipelineSwitch(1);
-                currentTarget = "Red Upper";
-                isTracking = true;
-            }
-            else{
-                currentTarget = "None";
-                isTracking = false;
-            }
+            isTracking = false;
         }
 
         double xVel = follower.velocity().vx;
@@ -156,39 +247,67 @@ public class MainTeleOp extends OpMode {
 
         //if tracking, update values
         if (isTracking){
-            deltaX = (targetX - (0.75 * xVel)) - robotPose.x();
-            deltaY = (targetY - (0.75 * yVel)) - robotPose.y();
-            distToTarget = Math.sqrt((deltaX * deltaX) + (deltaY * deltaY));
+            turretPointOffset = (2 * Math.sin(robotPose.heading())) - (2 * Math.signum(70.75 - robotPose.y()));
+            deltaX = (targetX - (0.65 * xVel)) - robotPose.x();
+            deltaY = (targetY - (0.65 * yVel)) - robotPose.y() + turretPointOffset;
+            distToTarget = Math.sqrt(Math.pow(deltaX, 2) + Math.pow(deltaY, 2));
             angleToTarget = Math.toDegrees(Math.atan2(deltaY, deltaX));
-
-            commands.aimTurret(angleToTarget, robotPose.heading());
-            //commands.setFlywheelAndHood(distToTarget);
 
             //start shoot routine if right trigger was pressed
             if (gamepad2.rightTriggerWasPressed()){
-                Scheduler.schedule(commands.teleOpShootRoutine);
+                Scheduler.schedule(commands.startShootRoutine);
             }
         }
 
-        //if right trigger is no longer held, stop shoot routine
-        if (commands.shootRoutineActive && gamepad2.right_trigger == 0){
-            Scheduler.cancel(commands.teleOpShootRoutine);
-            Scheduler.schedule(commands.stopShootRoutine);
+        //if flywheel is on, aim and set flywheel
+        if (commands.flywheelOn){
+            double turretAngleDeg = commands.getTurretDegreeAngle(angleToTarget, Math.toDegrees(robotPose.heading()));
+
+            if (turretAngleDeg > 340){
+                turretAngleDeg = 340;
+                turretInDangerZone = true;
+            }
+            else if (turretAngleDeg < 15){
+                turretAngleDeg = 15;
+                turretInDangerZone = true;
+            }
+            else{
+                turretInDangerZone = false;
+            }
+
+            commands.aimTurret(turretAngleDeg);
+            commands.setFlywheelAndHood(distToTarget);
+            commands.targetRPM += (((follower.velocity().vx) + follower.velocity().vy) / 2);
+            Scheduler.schedule(commands.updateFlywheel);
+
+            gamepad2.rumble(100);
         }
 
-        //adjust RPM on the fly
-        if (gamepad2.dpadUpWasPressed()){
-            commands.rpmOffset += 20;
+        //update light & gamepad 1 rumble (when intake full)
+        if (Math.abs((commands.targetRPM + commands.rpmOffset) - hardware.flywheel.getVelocity()) <= 80){
+            if (turretInDangerZone){
+                hardware.light.setPosition(0.2); //orange
+            }
+            else{
+                hardware.light.setPosition(0.7); //purple
+            }
         }
-        if (gamepad2.dpadDownWasPressed()){
-            commands.rpmOffset -= 20;
-        }
+        else if (commands.intakeFull()){
+            distanceSensorCounter += 1;
 
-        if (gamepad2.dpad_left){
-            hardware.hood.setPosition(hardware.hood.getPosition() - 0.001);
+            if (distanceSensorCounter > 10){
+                hardware.light.setPosition(0.5); //green
+
+                if (!vibrated) {
+                    gamepad1.rumble(500);
+                    vibrated = true;
+                }
+            }
         }
-        if (gamepad2.dpad_right){
-            hardware.hood.setPosition(hardware.hood.getPosition() + 0.001);
+        else{
+            hardware.light.setPosition(0); //off
+            distanceSensorCounter = 0;
+            vibrated = false;
         }
 
         Scheduler.execute(); //update scheduler
@@ -198,21 +317,19 @@ public class MainTeleOp extends OpMode {
         telemetry.addData("Robot X", robotPose.x());
         telemetry.addData("Robot Y", robotPose.y());
         telemetry.addData("Robot Heading", robotPose.heading());
-        telemetry.addData("X Velocity", xVel);
-        telemetry.addData("Y Velocity", yVel);
         telemetry.addData("Alliance", alliance);
         telemetry.addLine();
         telemetry.addLine("Targeting Data");
         telemetry.addData("Current Target", currentTarget);
         telemetry.addData("Distance to Target", distToTarget);
         telemetry.addData("Angle to Target", angleToTarget);
+        telemetry.addData("Turret Point Offset", turretPointOffset);
         telemetry.addLine();
         telemetry.addLine("Shooter Data");
         telemetry.addData("Flywheel Target RPM", commands.targetRPM);
         telemetry.addData("RPM Offset", commands.rpmOffset);
         telemetry.addData("Total Target RPM", commands.targetRPM + commands.rpmOffset);
         telemetry.addData("Flywheel Actual RPM", hardware.flywheel.getVelocity());
-        telemetry.addData("Flywheel Power", hardware.flywheel.getPower());
         telemetry.addData("Hood Position", hardware.hood.getPosition());
     }
 

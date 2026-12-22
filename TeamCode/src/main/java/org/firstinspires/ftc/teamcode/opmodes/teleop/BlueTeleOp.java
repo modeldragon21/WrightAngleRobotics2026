@@ -3,13 +3,15 @@ package org.firstinspires.ftc.teamcode.opmodes.teleop;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.pedropathing.math.Pose;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+@Disabled
 @TeleOp(name = "BlueTeleOp", group = "Comp")
 public class BlueTeleOp extends OpMode {
     private final MainTeleOp teleOp = new MainTeleOp();
-    private final Pose blueStartPose = new Pose(130, 47, Math.toRadians(180)); //130, 47, 180
+    private final Pose blueStartPose = new Pose(130, 45, Math.toRadians(180));
 
     @Override
     public void init(){

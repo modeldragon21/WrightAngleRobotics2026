@@ -1,35 +1,35 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
-import com.pedropathing.api.Paths;
-
-import com.pedropathing.api.PoseFactory;
-import com.pedropathing.follower.Follower;
-import com.pedropathing.math.Pose;
-import com.pedropathing.paths.Path;
-import com.pedropathing.ivy.Command;
-import com.pedropathing.ivy.Scheduler;
-
 import static com.pedropathing.ivy.Scheduler.execute;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
+
+import com.pedropathing.api.Paths;
+import com.pedropathing.api.PoseFactory;
+import com.pedropathing.follower.Follower;
+import com.pedropathing.ivy.Command;
+import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.math.Pose;
+import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name = "BlueParkAuto", group = "BlueAutos")
-public class BlueParkAuto extends LinearOpMode {
+@Autonomous(name = "ParkAuto", group = "Autos")
+public class ParkAuto extends LinearOpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private Follower follower;
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
+    private final PoseFactory poseFactory = PoseFactory.degrees().mirrorX(70.75).mirrorY(70.75);
 
-    private final Pose start = poseFactory.of(135, 6, 180);
-    private final Pose path1 = poseFactory.of(129, 22, 180);
+    private final Pose start = poseFactory.of(8, 136, 0);
+    private final Pose path1 = poseFactory.of(10, 118, 0);
 
     // Autonomous routine
     public Command autoRoutine() {
@@ -42,7 +42,7 @@ public class BlueParkAuto extends LinearOpMode {
     public void runOpMode() {
         Scheduler.reset();
 
-        hardware.initializeHardware(hardwareMap, true);
+        hardware.initializeHardware(hardwareMap);
 
         follower = Constants.create(hardwareMap);
         follower.setPose(start);

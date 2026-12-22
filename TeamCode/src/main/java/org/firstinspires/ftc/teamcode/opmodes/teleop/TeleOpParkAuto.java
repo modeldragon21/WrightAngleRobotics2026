@@ -6,10 +6,10 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-@TeleOp(name = "RedTeleOp", group = "Comp")
-public class RedTeleOp extends OpMode {
+@TeleOp(name = "TeleOpParkAuto", group = "Comp")
+public class TeleOpParkAuto extends OpMode {
     private final MainTeleOp teleOp = new MainTeleOp();
-    private final Pose redStartPose = new Pose(12.5, 119.5, Math.toRadians(0)); //11.5, 94.5, 0
+    private final Pose redStartPose = new Pose(10, 118, Math.toRadians(0)); //solo auto end: 10, 95, 0 -- park auto end: 10, 118, 0
 
     @Override
     public void init(){

@@ -13,11 +13,17 @@ public class CompBot2026Tuner extends OpMode {
 
     @Override
     public void init(){
-        hardware.initializeHardware(hardwareMap, false);
+        hardware.initializeHardware(hardwareMap);
 
-        //Scheduler.schedule(commands.closeBlocker);
-        Scheduler.schedule(commands.lowerFlowerIntake);
+        Scheduler.schedule(commands.closeBlocker);
         Scheduler.schedule(commands.stopFlywheel);
+
+        //hardware.flowerIntake.setPosition(0.92);
+
+        //hardware.turretLeft.setPosition(0.0);
+        //hardware.turretRight.setPosition(0.0);
+
+        hardware.hood.setPosition(hardware.hoodLowPosition);
 
         telemetry.addLine("Initialized!");
     }
@@ -33,6 +39,40 @@ public class CompBot2026Tuner extends OpMode {
             }
         }
 
+        if (gamepad1.a){
+            Scheduler.schedule(commands.startIntake);
+        }
+        else{
+            Scheduler.schedule(commands.stopIntake);
+        }
+
+        if (gamepad1.x){
+            Scheduler.schedule(commands.startLoader);
+        }
+        else{
+            Scheduler.schedule(commands.stopLoader);
+        }
+
+
+        if (gamepad1.dpad_left){
+            hardware.turretLeft.setPosition(hardware.turretLeft.getPosition() - 0.01);
+            hardware.turretRight.setPosition(hardware.turretRight.getPosition() - 0.01);
+        }
+        if (gamepad1.dpad_right){
+            hardware.turretLeft.setPosition(hardware.turretLeft.getPosition() + 0.01);
+            hardware.turretRight.setPosition(hardware.turretRight.getPosition() + 0.01);
+        }
+
+
+        /*
+        if (gamepad1.dpad_left){
+            hardware.blocker.setPosition(hardware.blocker.getPosition() - 0.001);
+        }
+        if (gamepad1.dpad_right){
+            hardware.blocker.setPosition(hardware.blocker.getPosition() + 0.001);
+        }
+
+         */
 
         /*
         if (gamepad1.dpad_up){
@@ -56,12 +96,28 @@ public class CompBot2026Tuner extends OpMode {
          */
 
 
+
+        /*
         if (gamepad1.dpad_up){
             hardware.hood.setPosition(hardware.hood.getPosition() - 0.001);
         }
         if (gamepad1.dpad_down){
             hardware.hood.setPosition(hardware.hood.getPosition() + 0.001);
         }
+
+         */
+
+
+
+
+        if (gamepad1.dpad_up){
+            Scheduler.schedule(commands.setHoodPosition(hardware.hoodHighPosition));
+        }
+        if (gamepad1.dpad_down){
+            Scheduler.schedule(commands.setHoodPosition(hardware.hoodLowPosition));
+        }
+
+
 
         Scheduler.execute();
 
@@ -71,5 +127,6 @@ public class CompBot2026Tuner extends OpMode {
         telemetry.addLine("Intake: B Button");
         telemetry.addLine();
         telemetry.addData("Flywheel RPM", hardware.flywheel.getVelocity());
+        telemetry.addData("Turret:", hardware.turretLeft.getPosition());
     }
 }

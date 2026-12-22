@@ -4,17 +4,18 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 
 @TeleOp(name = "FlywheelPIDFTuner", group = "Tuners")
 public class FlywheelPIDFTuner extends OpMode {
     public DcMotorEx flywheel;
 
-    public double highVelocity = 1160;
-    public double lowVelocity = 960;
+    public double highVelocity = 1600;
+    public double lowVelocity = 1400;
     double currentTargetVelocity = highVelocity;
 
-    double F = 0; //21
+    double F = 13.9; //21
     double P = 0; //10
 
     double[] stepSizes = {10.0, 1.0, 0.1, 0.01, 0.001, 0.0001};
@@ -22,7 +23,7 @@ public class FlywheelPIDFTuner extends OpMode {
 
     public void init(){
         //set up flywheel motor
-        flywheel = hardwareMap.get(DcMotorEx.class, "flywheel");
+        flywheel = hardwareMap.get(DcMotorEx.class, "loader");
 
         flywheel.setMode(DcMotorEx.RunMode.RUN_USING_ENCODER);
         flywheel.setDirection(DcMotorEx.Direction.REVERSE);
