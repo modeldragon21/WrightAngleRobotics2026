@@ -13,6 +13,7 @@ import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.ivy.behaviors.EndCondition;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
@@ -26,6 +27,7 @@ public class DownPartnerAuto extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private final CompBot2026Config.Field field = CompBot2026Config.field;
+    private final CompBot2026Config.PositionStorage positionStorage = CompBot2026Config.positionStorage;
 
     private Follower follower;
 
@@ -35,7 +37,8 @@ public class DownPartnerAuto extends OpMode {
     private final Pose path1 = poseFactory.of(85.5, 22.75, 90);
     private final Pose point2Start = poseFactory.of(85.5, 22.75, 90);
     private final Pose point2 = poseFactory.of(94, 22.75, 110);
-    private final Pose point3 = poseFactory.of(94, 16, 270);
+    private final Pose point3 = poseFactory.of(94, 16.5, 270);
+    private final Pose point3a = poseFactory.of(94, 20, 270);
     private final Pose point4 = poseFactory.of(94, 22.75, -90);
     private final Pose point5Start = poseFactory.of(94, 22.75, 270);
     private final Pose point5 = poseFactory.of(130, 24, 180);
@@ -124,47 +127,71 @@ public class DownPartnerAuto extends OpMode {
         }
     }
 
+    public void stop(){
+        hardware.limelight.stop();
+        positionStorage.autonomousEndPose = new Pose(141.5 - follower.pose().x(), 141.5 - follower.pose().y(), Math.toRadians(180) - follower.pose().heading());
+    }
+
     public Command moveAndWait(){
         return sequential(
                 follow(follower, path1()),
                 follow(follower, path2()),
                 waitMs(200),
-                race(waitUntil(() -> commands.checkForHiveCell() != null), waitMs(20000)),
-                finishAuto()
+                race(lookForHive, wait)
         );
     }
 
-    public Command finishAuto(){
-        if (getRuntime() < 20){
-            return sequential(
-                    waitMs(500),
-                    commands.changeHoodOffset(0.02),
-                    commands.startFlywheel,
-                    commands.startShootRoutine,
-                    waitMs(2000),
-                    commands.stopShootRoutine,
-                    commands.stopFlywheel,
-                    commands.lowerFlowerIntake,
-                    commands.startIntake,
-                    race(follow(follower, path3()), waitMs(1000)),
-                    waitMs(1500),
-                    follow(follower, path4()),
-                    commands.stopIntake,
-                    commands.startFlywheel,
-                    commands.startShootRoutine,
-                    waitMs(1500),
-                    commands.stopShootRoutine,
-                    commands.stopFlywheel,
-                    follow(follower, path5()),
-                    commands.raiseFlowerIntake
-            );
-        }
-        else{
-            return sequential(
-                    follow(follower, path6())
-            );
-        }
+    public Command wait = Command.build()
+            .setDone(() -> getRuntime() > 20)
+            .setEnd(endCondition -> {
+                if (!endCondition.equals(EndCondition.INTERRUPTED)){
+                    schedule(park());
+                }
+            });
 
+    public Command lookForHive = Command.build()
+            .setDone(() -> commands.checkForHiveCell() != null)
+            .setEnd(endCondition -> {
+                if (!endCondition.equals(EndCondition.INTERRUPTED)){
+                    schedule(finishAuto());
+                }
+            });
+
+    public Command finishAuto(){
+        return sequential(
+                waitMs(500),
+                commands.changeRPMOffset(10),
+                commands.changeHoodOffset(0.025),
+                commands.startFlywheel,
+                commands.startShootRoutine,
+                waitMs(1500),
+                commands.stopShootRoutine,
+                commands.stopFlywheel,
+                commands.lowerFlowerIntake,
+                commands.startIntake,
+                race(follow(follower, path3()), waitMs(500)),
+                waitMs(700),
+                follow(follower, path3a()),
+                waitMs(700),
+                race(follow(follower, path3b()), waitMs(500)),
+                waitMs(700),
+                follow(follower, path4()),
+                commands.stopIntake,
+                commands.changeRPMOffset(10),
+                commands.startFlywheel,
+                commands.startShootRoutine,
+                waitMs(1500),
+                commands.stopShootRoutine,
+                commands.stopFlywheel,
+                follow(follower, path5()),
+                commands.raiseFlowerIntake
+        );
+    }
+
+    public Command park(){
+        return sequential(
+                follow(follower, path6())
+        );
     }
 
     public Path path1() {
@@ -176,17 +203,19 @@ public class DownPartnerAuto extends OpMode {
     }
 
     public Path path3() {
-        return Paths.line(point2, point3).constant(point3)
-                .with(
-                        Constants.foresightConfig.maxPathSpeed.at(0.5)
-                );
+        return Paths.line(point2, point3).constant(point3);
+    }
+
+    public Path path3a(){
+        return Paths.line(point3, point3a).constant(point3a);
+    }
+
+    public Path path3b(){
+        return Paths.line(point3a, point3).constant(point3);
     }
 
     public Path path4() {
-        return Paths.line(point3, point4).reverseTangent()
-                .with(
-                        Constants.foresightConfig.maxPathSpeed.at(0.5)
-                );
+        return Paths.line(point3, point4).reverseTangent();
     }
 
     public Path path5() {

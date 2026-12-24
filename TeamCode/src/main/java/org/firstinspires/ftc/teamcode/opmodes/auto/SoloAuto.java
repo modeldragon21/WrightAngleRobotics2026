@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.opmodes.auto;
 
+import static com.pedropathing.ivy.Scheduler.cancel;
 import static com.pedropathing.ivy.Scheduler.execute;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.instant;
@@ -9,11 +10,13 @@ import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
+import com.pedropathing.algorithm.ForesightConfig;
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.ivy.behaviors.EndCondition;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.interpolator.Interpolator;
@@ -24,11 +27,14 @@ import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
+import java.util.function.BooleanSupplier;
+
 @Autonomous(name = "SoloAuto", group = "Autos")
 public class SoloAuto extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private final CompBot2026Config.Field field = CompBot2026Config.field;
+    private final CompBot2026Config.PositionStorage positionStorage = CompBot2026Config.positionStorage;
 
     private Follower follower;
 
@@ -41,19 +47,19 @@ public class SoloAuto extends OpMode {
     private final Pose point2Control2 = poseFactory.of(8, 119, 0);
     private final Pose point3 = poseFactory.of(46.4965, 122, 90);
     private final Pose point4 = poseFactory.of(46.5, 129, 90);
-    private final Pose point5 = poseFactory.of(46.5, 126, 90);
-    private final Pose point6 = poseFactory.of(46.5, 128, 90);
-    private final Pose point7 = poseFactory.of(46.5, 126, 90);
-    private final Pose point8 = poseFactory.of(22.5, 48, 73.1014);
-    private final Pose point9 = poseFactory.of(11, 48, 180);
-    private final Pose point10 = poseFactory.of(46.5, 119, -70);
+    private final Pose point5 = poseFactory.of(46.5, 125, 90);
+    private final Pose point6 = poseFactory.of(46.5, 129, 90);
+    private final Pose point7 = poseFactory.of(46.5, 125, 90);
+    private final Pose point8 = poseFactory.of(22.5, 50, 73.1014);
+    private final Pose point9 = poseFactory.of(12, 51, 180);
+    private final Pose point9a = poseFactory.of(16, 51, 180);
+    private final Pose point10 = poseFactory.of(46.5, 119, 180);
     private final Pose point10Control1 = poseFactory.of(46.5, 47, 0);
     private final Pose point10Control2 = poseFactory.of(13.5012, 119, 0);
-    private final Pose point10Segment2Start = poseFactory.of(46.5, 119, -97.1156);
-    private final Pose point10Segment2End = poseFactory.of(46.5, 119, 290);
-    private final Pose point11Start = poseFactory.of(46.5, 119, 290);
-    private final Pose point11 = poseFactory.of(10, 95, 0);
-    private final Pose point11Control1 = poseFactory.of(38, 95, 0);
+    private final Pose point11 = poseFactory.of(46.5, 120, 290);
+    private final Pose point12Start = poseFactory.of(46.5, 120, 290);
+    private final Pose point12 = poseFactory.of(10, 95, 0);
+    private final Pose point12Control1 = poseFactory.of(38, 95, 0);
 
     public String currentTarget;
     private double targetX;
@@ -130,6 +136,7 @@ public class SoloAuto extends OpMode {
         telemetry.addData("y", follower.pose().y());
         telemetry.addData("heading", Math.toDegrees(follower.pose().heading()));
         telemetry.addData("flywheel RPM", hardware.flywheel.getVelocity());
+        telemetry.addData("target RPM", commands.targetRPM + commands.rpmOffset);
         telemetry.addData("target", currentTarget);
 
         if (follower.currentPath() != null) {
@@ -140,8 +147,7 @@ public class SoloAuto extends OpMode {
 
     public void stop(){
         hardware.limelight.stop();
-        OpModeStorage.autonomousEndPose = follower.pose();
-        OpModeStorage.poseStored = true;
+        positionStorage.autonomousEndPose = follower.pose();
     }
 
     // Autonomous routine
@@ -149,13 +155,14 @@ public class SoloAuto extends OpMode {
         return sequential(
                 commands.changeTurretOffset(-3),
                 commands.changeHoodOffset(0),
-                commands.changeRPMOffset(-30),
+                commands.changeRPMOffset(-10),
                 commands.startFlywheel,
+                waitMs(500),
                 commands.startShootRoutine,
-                waitMs(2500),
+                waitMs(1500),
                 commands.stopShootRoutine,
                 commands.stopFlywheel,
-                commands.changeRPMOffset(10),
+                commands.changeRPMOffset(-10),
                 commands.changeHoodOffset(0),
                 commands.changeTurretOffset(3),
                 commands.startIntake,
@@ -163,8 +170,8 @@ public class SoloAuto extends OpMode {
                 waitMs(1000),
                 commands.stopIntake,
                 follow(follower, path2()),
-                commands.changeHoodOffset(0.015),
-                commands.changeRPMOffset(-40),
+                commands.changeHoodOffset(0.028),
+                commands.changeRPMOffset(-20),
                 commands.changeTurretOffset(2),
                 commands.startFlywheel.with(
                         commands.lowerFlowerIntake
@@ -177,66 +184,91 @@ public class SoloAuto extends OpMode {
                 commands.stopShootRoutine,
                 commands.startIntake,
                 race(follow(follower, path4()), waitMs(400)),
-                waitMs(100),
+                waitMs(400),
                 follow(follower, path5()),
-                waitMs(100),
+                waitMs(400),
                 race(follow(follower, path6()), waitMs(400)),
                 commands.stopIntake,
                 commands.updateFlywheel,
                 commands.changeRPMOffset(-10),
-                commands.startShootRoutine,
-                waitMs(1500),
+                commands.changeHoodOffset(-0.008),
+                commands.startShootRoutine.with(follow(follower, path7())),
+                waitMs(1000),
                 commands.stopShootRoutine,
                 commands.stopFlywheel,
                 follow(follower, path8()),
                 commands.startIntake,
-                race(follow(follower, path9()), waitMs(1000)),
-                waitMs(1200),
+                race(follow(follower, path9()), waitMs(500)),
+                waitMs(500),
+                follow(follower, path9a()),
+                waitMs(500),
+                race(follow(follower, path9b()), waitMs(500)),
+                waitMs(1000),
                 commands.stopIntake,
                 follow(follower, path10()).with(waitMs(500).then(commands.raiseFlowerIntake)),
-                resetRuntime,
-                //race(waitUntil(() -> commands.checkForHiveCell() != null), waitMs(500))
-                runExtraShotIfNeeded()
+                follow(follower, path11()),
+                race(lookForHive, wait)
         );
     }
 
-    public Command runExtraShotIfNeeded(){
+    public Command wait = Command.build()
+            .setStart(this::resetTimer)
+            .setDone(() -> getRuntime() > 1.5)
+            .setEnd(endCondition -> {
+                if (!endCondition.equals(EndCondition.INTERRUPTED)){
+                    schedule(park());
+                }
+            });
+
+    public Command lookForHive = Command.build()
+            .setDone(() -> commands.checkForHiveCell() != null)
+            .setEnd(endCondition -> {
+                if (!endCondition.equals(EndCondition.INTERRUPTED)){
+                    schedule(runExtraShot());
+                }
+            });
+
+    public Command runExtraShot(){
         return sequential(
-                commands.changeHoodOffset(-0.03),
+                commands.changeHoodOffset(0.01),
                 commands.startFlywheel,
                 commands.startShootRoutine,
                 waitMs(1500),
                 commands.stopShootRoutine,
                 commands.stopFlywheel,
                 commands.raiseFlowerIntake,
-                follow(follower, path11())
+                follow(follower, path12()),
+                commands.aimTurretCommand(315)
         );
-
-        /*
-        if (getRuntime() < 0.5){
-
-        }
-        else{
-            return sequential(
-                    commands.raiseFlowerIntake,
-                    follow(follower, path11())
-            );
-        }
-        */
     }
 
-    public Command resetRuntime = instant(this::resetRuntime);
+    public Command park(){
+        return sequential(
+                commands.stopShootRoutine,
+                commands.raiseFlowerIntake,
+                follow(follower, path12()),
+                commands.aimTurretCommand(315)
+        );
+    }
+
+    public void resetTimer(){
+        resetRuntime();
+    }
 
     public Path path1() {
         return Paths.line(start, path1).linear(start, path1)
                 .with(
                         Constants.foresightConfig.maxPathSpeed.at(1.0),
-                        Constants.foresightConfig.maxDecelerationConstraint.at(0.5)
+                        Constants.foresightConfig.maxDecelerationConstraint.at(1.0)
                 );
     }
 
     public Path path2() {
-        return Paths.curve(path1, point2Control1, point2Control2, point2).reverseTangent();
+        return Paths.curve(path1, point2Control1, point2Control2, point2).reverseTangent()
+                .with(
+                        Constants.foresightConfig.maxPathSpeed.at(1.0),
+                        Constants.foresightConfig.maxDecelerationConstraint.at(ForesightConfig.Constraint.NONE)
+                );
     }
 
     public Path path3() {
@@ -267,23 +299,35 @@ public class SoloAuto extends OpMode {
     public Path path7() {
         return Paths.line(point6, point7).constant(point7)
                 .with(
-                        Constants.foresightConfig.maxPathSpeed.at(1.0)
+                        Constants.foresightConfig.maxPathSpeed.at(0.3)
                 );
     }
 
     public Path path8() {
-        return Paths.line(point6, point8).reverseTangent();
+        return Paths.line(point7, point8).reverseTangent();
     }
 
     public Path path9() {
         return Paths.line(point8, point9).constant(point9);
     }
 
+    public Path path9a(){
+        return Paths.line(point9, point9a).constant(point9a);
+    }
+
+    public Path path9b(){
+        return Paths.line(point9a, point9).constant(point9);
+    }
+
     public Path path10() {
-        return Paths.curve(point9, point10Control1, point10Control2, point10).heading(Interpolator.piecewise().until(0.7002, Interpolator.tangent.reverse()).until(1, Interpolator.linear(point10Segment2Start, point10Segment2End)));
+        return Paths.curve(point9, point10Control1, point10Control2, point10).reverseTangent();
     }
 
     public Path path11() {
-        return Paths.curve(point11Start, point11Control1, point11).linear(point11Start, point11);
+        return Paths.line(point10, point11).constant(point11);
+    }
+
+    public Path path12() {
+        return Paths.curve(point12Start, point12Control1, point12).linear(point12Start, point12);
     }
 }

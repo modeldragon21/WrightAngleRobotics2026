@@ -1,12 +1,14 @@
 package org.firstinspires.ftc.teamcode.config;
 
 import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.waitMs;
 
 import com.pedropathing.ivy.Command;
 import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DistanceSensor;
@@ -71,7 +73,7 @@ public final class CompBot2026Config {
         public DcMotor.Direction loaderDirection = DcMotor.Direction.REVERSE;
         public DcMotorEx.Direction flywheelDirection = DcMotorEx.Direction.FORWARD;
 
-        public PIDFCoefficients flywheelPIDF = new PIDFCoefficients(150,0,0,14.24);
+        public PIDFCoefficients flywheelPIDF = new PIDFCoefficients(110,0,0,14.24); //P: 150
         public PIDFCoefficients loaderPIDF = new PIDFCoefficients(20, 0, 0, 13.9);
 
         public double flowerIntakeRaisedPosition = 0.16;
@@ -83,7 +85,32 @@ public final class CompBot2026Config {
         public double hoodLowPosition = 0.095; //0.1633 old
         public double hoodHighPosition = 0.4945; //0.5628 old
 
+        //loop time settings
+        public double flywheelWriteTolerance = 5; //ticks per second
+        public double turretWriteTolerance = 0.0005; //servo position, 1 microsecond of PWM (about 0.18 degrees)
+        public double hoodWriteTolerance = 0.0005; //servo position
+        public double writeRefreshMs = 250; //re-send an unchanged value at least this often
+        public double intakeSensorPeriodMs = 50; //minimum time between distance sensor reads, 0 = read on every call
+
+        private final WriteCache flywheelWrites = new WriteCache();
+        private final WriteCache turretWrites = new WriteCache();
+        private final WriteCache hoodWrites = new WriteCache();
+        private boolean intakeDistanceRead = false;
+        private double lastIntakeDistance = 0;
+        private long lastIntakeReadNanos = 0;
+
         public void initializeHardware(HardwareMap hardwareMap){
+            flywheelWrites.reset();
+            turretWrites.reset();
+            hoodWrites.reset();
+            intakeDistanceRead = false;
+
+            //share one bulk read between all encoder reads on a hub
+            //AUTO needs no clearBulkCache() calls, so OpModes that use this config don't have to change
+            for (LynxModule hub : hardwareMap.getAll(LynxModule.class)){
+                hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
+            }
+
             frontLeft = hardwareMap.get(DcMotor.class, frontLeftName);
             frontLeft.setDirection(frontLeftDirection);
 
@@ -139,6 +166,19 @@ public final class CompBot2026Config {
         public double hoodOffset = 0;
         public double turretOffset = 0;
 
+        //always sends, for one-time commands
+        private void sendFlywheelVelocity(double velocity){
+            hardware.flywheelWrites.record(velocity);
+            hardware.flywheel.setVelocity(velocity);
+        }
+
+        //sends only when needed, for calls that repeat every loop
+        private void updateFlywheelVelocity(double velocity){
+            if (hardware.flywheelWrites.shouldWrite(velocity, hardware.flywheelWriteTolerance, hardware.writeRefreshMs)){
+                hardware.flywheel.setVelocity(velocity);
+            }
+        }
+
         public Command startIntake = instant(() -> {
             hardware.intake.setPower(1);
         });
@@ -150,7 +190,7 @@ public final class CompBot2026Config {
         });
 
         public Command startLoader = instant(() -> {
-            hardware.loader.setVelocity(1200);
+            hardware.loader.setVelocity(1400);
         });
         public Command runLoaderAtVelocity(double vel){
             return instant(() -> hardware.loader.setVelocity(vel));
@@ -159,7 +199,7 @@ public final class CompBot2026Config {
             hardware.loader.setVelocity(0);
         });
         public Command reverseLoader = instant(() -> {
-            hardware.loader.setVelocity(-1200);
+            hardware.loader.setVelocity(-1400);
         });
 
 
@@ -231,18 +271,35 @@ public final class CompBot2026Config {
         }
 
         public Command setHoodPosition(double pos){
-            return instant(() -> hardware.hood.setPosition(pos));
+            return instant(() -> {
+                hardware.hoodWrites.record(pos);
+                hardware.hood.setPosition(pos);
+            });
         }
 
         public void aimTurret(double degreeAngle){
             double servoAngle = degreeAngle / 355;
 
-            hardware.turretLeft.setPosition(servoAngle);
-            hardware.turretRight.setPosition(servoAngle);
+            //both servos share one cache so they always move together
+            if (hardware.turretWrites.shouldWrite(servoAngle, hardware.turretWriteTolerance, hardware.writeRefreshMs)){
+                hardware.turretLeft.setPosition(servoAngle);
+                hardware.turretRight.setPosition(servoAngle);
+            }
+        }
+
+        public Command aimTurretCommand(double degrees){
+            return instant(() -> aimTurret(degrees));
         }
 
         public double getTurretDegreeAngle(double angleToTarget, double robotHeading){
             double degreeAngle = ((90 - angleToTarget) + robotHeading) + turretOffset;
+
+            if (degreeAngle > 355){
+                degreeAngle -= 360;
+            }
+            if (degreeAngle < 0){
+                degreeAngle += 360;
+            }
 
             if (degreeAngle > 340){
                 degreeAngle = 340;
@@ -255,20 +312,25 @@ public final class CompBot2026Config {
         }
 
         public void setFlywheelAndHood(double dist){
-            targetRPM = 0.0379 * Math.pow(dist, 2) + 1.55 * dist + 1438; //old: (-0.0303 * Math.pow(dist, 2)) + (6.52 * dist) + 1260
+            targetRPM = 0.0727 * Math.pow(dist, 2) + (-1.01 * dist) + 1420; //old: (-0.0303 * Math.pow(dist, 2)) + (6.52 * dist) + 1260
 
-            double hoodPos = -0.00000235 * Math.pow(dist, 3) + 0.000374 * Math.pow(dist, 2) - 0.0214 * dist + 0.724;
+            double hoodPos = 0.0000673 * Math.pow(dist, 2) + (-0.00905 * dist) + 0.583; //0.581
             if (hoodPos > hardware.hoodHighPosition){
                 hoodPos = hardware.hoodHighPosition;
             }
             if (hoodPos < hardware.hoodLowPosition){
                 hoodPos = hardware.hoodLowPosition;
             }
-            hardware.hood.setPosition(hoodPos + hoodOffset);
+
+            double hoodTarget = hoodPos + hoodOffset;
+            if (hardware.hoodWrites.shouldWrite(hoodTarget, hardware.hoodWriteTolerance, hardware.writeRefreshMs)){
+                hardware.hood.setPosition(hoodTarget);
+            }
         }
 
         public Command startShootRoutine =
                 openBlocker
+                        .then(waitMs(100))
                         .then(startLoader).with(startIntake);
 
         public Command stopShootRoutine =
@@ -280,10 +342,21 @@ public final class CompBot2026Config {
                         .with(stopIntake)
                         .with(stopLoader)
                         .with(raiseFlowerIntake)
-                        .with(setHoodPosition(hardware.hoodLowPosition));
+                        .with(setHoodPosition(0.3));
+
+        public boolean intakeReadingIsNew = false; //true if the last intakeFull() call read the sensor
 
         public boolean intakeFull(){
-            return hardware.intakeDistanceSensor.getDistance(DistanceUnit.CM) < 5;
+            //reading the sensor blocks the loop, so reuse the last reading until it is intakeSensorPeriodMs old
+            intakeReadingIsNew = !hardware.intakeDistanceRead
+                    || System.nanoTime() - hardware.lastIntakeReadNanos >= hardware.intakeSensorPeriodMs * 1e6;
+
+            if (intakeReadingIsNew){
+                hardware.lastIntakeDistance = hardware.intakeDistanceSensor.getDistance(DistanceUnit.CM);
+                hardware.lastIntakeReadNanos = System.nanoTime();
+                hardware.intakeDistanceRead = true;
+            }
+            return hardware.lastIntakeDistance < 5;
         }
 
         public String checkForHiveCell(){
@@ -342,5 +415,36 @@ public final class CompBot2026Config {
         public Pose redRelocalizePointLeft = new Pose(8, 135.75, Math.toRadians(0));
         public Pose redRelocalizePointDown = new Pose(8, 56, Math.toRadians(0));
         public Pose redRelocalizePointRight = new Pose(8, 5.75, Math.toRadians(0));
+    }
+
+    public static PositionStorage positionStorage = new PositionStorage();
+    public static class PositionStorage {
+        public Pose autonomousEndPose;
+    }
+
+    private static final class WriteCache {
+        private double lastValue = Double.NaN;
+        private long lastWriteNanos = 0;
+
+        void reset(){
+            lastValue = Double.NaN;
+        }
+
+        void record(double value){
+            lastValue = value;
+            lastWriteNanos = System.nanoTime();
+        }
+
+        boolean shouldWrite(double value, double tolerance, double maxAgeMs){
+            //comparisons with NaN are false, so the first write after a reset always goes through
+            boolean unchanged = Math.abs(value - lastValue) < tolerance;
+            boolean recent = System.nanoTime() - lastWriteNanos < maxAgeMs * 1e6;
+
+            if (unchanged && recent){
+                return false;
+            }
+            record(value);
+            return true;
+        }
     }
 }

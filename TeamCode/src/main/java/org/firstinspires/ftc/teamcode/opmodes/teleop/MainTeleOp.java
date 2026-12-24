@@ -5,19 +5,26 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
+import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.OpModeStorage;
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
+import java.util.List;
+
+@TeleOp(name = "MainTeleOp", group = "TeleOp")
 public class MainTeleOp extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private final CompBot2026Config.Field field = CompBot2026Config.field;
+    private final CompBot2026Config.PositionStorage positionStorage = CompBot2026Config.positionStorage;
+
     private Follower follower;
-    public Pose startPose;
-    public double headingOffset;
+    public Pose defaultStartPose = new Pose(10, 95, Math.toRadians(0));
+    public double headingOffset = 0;
     private double speedMulti = 1;
     private double targetX;
     private double targetY;
@@ -28,11 +35,28 @@ public class MainTeleOp extends OpMode {
     private double angleToTarget;
     private double turretPointOffset;
     private String currentTarget = "None";
-    public String alliance;
+    public String alliance = "red";
     private int distanceSensorCounter = 0;
     private boolean vibrated = false;
     private boolean flowerIntakeRaised = true;
     private boolean turretInDangerZone = false;
+    private enum IntakeMode {INTAKE, REVERSE, STOPPED, SHOOTING}
+    private IntakeMode lastIntakeMode = null;
+
+    //loop time optimization variables
+    private List<LynxModule> hubs;
+    private long lastIntakeCommandNanos = 0;
+    private double flywheelVelocity = 0;
+    private long lastFlywheelReadNanos = 0;
+    private long lastRumbleNanos = 0;
+    private long lastTelemetryNanos = 0;
+    private int loopsSinceTelemetry = 0;
+
+    //loop time settings
+    private static final double TELEMETRY_PERIOD_MS = 100;
+    private static final double FLYWHEEL_READ_PERIOD_MS = 50; //for the light and telemetry only
+    private static final double RUMBLE_PERIOD_MS = 50; //must be shorter than the 100 ms rumble so it feels continuous
+    private static final int INTAKE_FULL_READINGS = 6; //one reading every 75 ms, so about 0.4 seconds
 
     @Override
     public void init(){
@@ -42,24 +66,21 @@ public class MainTeleOp extends OpMode {
         hardware.limelight.stop();
 
         follower = Constants.create(hardwareMap);
-        follower.setPose(startPose);
 
-        /*
-        if (OpModeStorage.poseStored){
-            follower.setPose(OpModeStorage.autonomousEndPose);
+        if (positionStorage.autonomousEndPose != null){
+            follower.setPose(positionStorage.autonomousEndPose);
         }
         else{
-            follower.setPose(startPose);
+            follower.setPose(defaultStartPose);
         }
-        */
 
         follower.update();
 
-        Scheduler.schedule(commands.resetBot);
-        Scheduler.execute();
-
-        Scheduler.schedule(commands.setHoodPosition(0.3));
-        Scheduler.execute();
+        //one bulk read per hub per loop, the cache is cleared at the top of loop()
+        hubs = hardwareMap.getAll(LynxModule.class);
+        for (LynxModule hub : hubs){
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        }
 
         commands.targetRPM = 1700;
         commands.rpmOffset = 0;
@@ -70,7 +91,23 @@ public class MainTeleOp extends OpMode {
     }
 
     @Override
+    public void start(){
+        Scheduler.schedule(commands.resetBot);
+        Scheduler.execute();
+
+        lastTelemetryNanos = System.nanoTime();
+    }
+
+    @Override
     public void loop(){
+        long now = System.nanoTime();
+        loopsSinceTelemetry += 1;
+
+        //clear caches on both control hubs
+        for (LynxModule hub : hubs){
+            hub.clearBulkCache();
+        }
+
         //get drive input
         DrivePowers powers = ManualDrive.fieldCentric(
                 -gamepad1.left_stick_y * speedMulti,
@@ -79,7 +116,8 @@ public class MainTeleOp extends OpMode {
                 follower.pose().heading() + Math.toRadians(headingOffset)
         );
 
-        ManualDrive.driveOrHold(follower, powers); //send power to motors
+        //send power to motors, threshold is scaled so slow mode has the same stick dead zone as full speed
+        ManualDrive.driveOrHold(follower, powers, 0.1 * speedMulti, 0.2);
         follower.update(); //update follower
         Pose robotPose = follower.pose(); //update current pose
 
@@ -93,36 +131,36 @@ public class MainTeleOp extends OpMode {
 
         //relocalization
         if (gamepad1.b){
-            if (gamepad1.dpadUpWasPressed()){
+            if (gamepad1.dpad_up){
                 if (alliance.equals("blue")){
-                    follower.setPose(field.blueRelocalizePointUp);
+                    relocalizeAtPose(field.blueRelocalizePointUp);
                 }
                 else{
-                    follower.setPose(field.redRelocalizePointUp);
+                    relocalizeAtPose(field.redRelocalizePointUp);
                 }
             }
-            if (gamepad1.dpadLeftWasPressed()){
+            if (gamepad1.dpad_left){
                 if (alliance.equals("blue")){
-                    follower.setPose(field.blueRelocalizePointLeft);
+                    relocalizeAtPose(field.blueRelocalizePointLeft);
                 }
                 else{
-                    follower.setPose(field.redRelocalizePointLeft);
+                    relocalizeAtPose(field.redRelocalizePointLeft);
                 }
             }
-            if (gamepad1.dpadDownWasPressed()){
+            if (gamepad1.dpad_down){
                 if (alliance.equals("blue")){
-                    follower.setPose(field.blueRelocalizePointDown);
+                    relocalizeAtPose(field.blueRelocalizePointDown);
                 }
                 else{
-                    follower.setPose(field.redRelocalizePointDown);
+                    relocalizeAtPose(field.redRelocalizePointDown);
                 }
             }
-            if (gamepad1.dpadRightWasPressed()){
+            if (gamepad1.dpad_right){
                 if (alliance.equals("blue")){
-                    follower.setPose(field.blueRelocalizePointRight);
+                    relocalizeAtPose(field.blueRelocalizePointRight);
                 }
                 else{
-                    follower.setPose(field.redRelocalizePointRight);
+                    relocalizeAtPose(field.redRelocalizePointRight);
                 }
             }
         }
@@ -145,28 +183,51 @@ public class MainTeleOp extends OpMode {
             commands.turretOffset = 0;
 
             if (alliance.equals("red")){
-                follower.setPose(new Pose (follower.pose().x(), follower.pose().y(), Math.toDegrees(0)));
+                relocalizeAtPose(new Pose (follower.pose().x(), follower.pose().y(), Math.toRadians(0)));
             }
             else{
-                follower.setPose(new Pose (follower.pose().x(), follower.pose().y(), Math.toDegrees(180)));
+                relocalizeAtPose(new Pose (follower.pose().x(), follower.pose().y(), Math.toRadians(180)));
             }
         }
 
-        //intake motor
+        //update intake state based on control
+        IntakeMode intakeMode;
         if (gamepad2.a){
-            Scheduler.schedule(commands.startIntake);
-            Scheduler.schedule(commands.stopLoader);
-            Scheduler.schedule(commands.closeBlocker);
+            intakeMode = IntakeMode.INTAKE;
         }
         else if (gamepad2.y){
-            Scheduler.schedule(commands.reverseIntake);
-            Scheduler.schedule(commands.reverseLoader);
-            Scheduler.schedule(commands.openBlocker);
+            intakeMode = IntakeMode.REVERSE;
         }
-        else if (!commands.shootRoutineActive){
-            Scheduler.schedule(commands.stopIntake);
-            Scheduler.schedule(commands.stopLoader);
-            Scheduler.schedule(commands.closeBlocker);
+        else if (!commands.shootRoutineActive || gamepad2.right_trigger == 0){
+            intakeMode = IntakeMode.STOPPED;
+        }
+        else{
+            intakeMode = IntakeMode.SHOOTING;
+        }
+
+        //send new commands to the intake when it is changed or after a certain amount of time
+        if (intakeMode != lastIntakeMode || periodElapsed(now, lastIntakeCommandNanos, hardware.writeRefreshMs)){
+            switch (intakeMode){
+                case INTAKE:
+                    Scheduler.schedule(commands.startIntake);
+                    Scheduler.schedule(commands.stopLoader);
+                    Scheduler.schedule(commands.closeBlocker);
+                    break;
+                case REVERSE:
+                    Scheduler.schedule(commands.reverseIntake);
+                    Scheduler.schedule(commands.reverseLoader);
+                    Scheduler.schedule(commands.openBlocker);
+                    break;
+                case STOPPED:
+                    Scheduler.schedule(commands.stopIntake);
+                    Scheduler.schedule(commands.stopLoader);
+                    Scheduler.schedule(commands.closeBlocker);
+                    break;
+                case SHOOTING:
+                    break;
+            }
+            lastIntakeMode = intakeMode;
+            lastIntakeCommandNanos = now;
         }
 
         //toggle flywheel on / off
@@ -248,14 +309,15 @@ public class MainTeleOp extends OpMode {
         //if tracking, update values
         if (isTracking){
             turretPointOffset = (2 * Math.sin(robotPose.heading())) - (2 * Math.signum(70.75 - robotPose.y()));
-            deltaX = (targetX - (0.65 * xVel)) - robotPose.x();
-            deltaY = (targetY - (0.65 * yVel)) - robotPose.y() + turretPointOffset;
+            deltaX = (targetX - (0.6 * xVel)) - robotPose.x();
+            deltaY = (targetY - (0.6 * yVel)) - robotPose.y() + turretPointOffset;
             distToTarget = Math.sqrt(Math.pow(deltaX, 2) + Math.pow(deltaY, 2));
             angleToTarget = Math.toDegrees(Math.atan2(deltaY, deltaX));
 
             //start shoot routine if right trigger was pressed
             if (gamepad2.rightTriggerWasPressed()){
                 Scheduler.schedule(commands.startShootRoutine);
+                lastIntakeMode = null; //the shoot routine changed the intake, so send the intake commands again next loop
             }
         }
 
@@ -280,7 +342,16 @@ public class MainTeleOp extends OpMode {
             commands.targetRPM += (((follower.velocity().vx) + follower.velocity().vy) / 2);
             Scheduler.schedule(commands.updateFlywheel);
 
-            gamepad2.rumble(100);
+            if (periodElapsed(now, lastRumbleNanos, RUMBLE_PERIOD_MS)){
+                gamepad2.rumble(100);
+                lastRumbleNanos = now;
+            }
+        }
+
+        //the light and telemetry don't need a new flywheel reading every loop
+        if (periodElapsed(now, lastFlywheelReadNanos, FLYWHEEL_READ_PERIOD_MS)){
+            flywheelVelocity = hardware.flywheel.getVelocity();
+            lastFlywheelReadNanos = now;
         }
 
         //update light & gamepad 1 rumble (when intake full)
@@ -293,9 +364,12 @@ public class MainTeleOp extends OpMode {
             }
         }
         else if (commands.intakeFull()){
-            distanceSensorCounter += 1;
+            //intakeFull() reuses readings between sensor updates, so only count new ones
+            if (commands.intakeReadingIsNew){
+                distanceSensorCounter += 1;
+            }
 
-            if (distanceSensorCounter > 10){
+            if (distanceSensorCounter >= INTAKE_FULL_READINGS){
                 hardware.light.setPosition(0.5); //green
 
                 if (!vibrated) {
@@ -312,30 +386,49 @@ public class MainTeleOp extends OpMode {
 
         Scheduler.execute(); //update scheduler
 
-        //update telemetry
-        telemetry.addLine("Robot Data");
-        telemetry.addData("Robot X", robotPose.x());
-        telemetry.addData("Robot Y", robotPose.y());
-        telemetry.addData("Robot Heading", robotPose.heading());
-        telemetry.addData("Alliance", alliance);
-        telemetry.addLine();
-        telemetry.addLine("Targeting Data");
-        telemetry.addData("Current Target", currentTarget);
-        telemetry.addData("Distance to Target", distToTarget);
-        telemetry.addData("Angle to Target", angleToTarget);
-        telemetry.addData("Turret Point Offset", turretPointOffset);
-        telemetry.addLine();
-        telemetry.addLine("Shooter Data");
-        telemetry.addData("Flywheel Target RPM", commands.targetRPM);
-        telemetry.addData("RPM Offset", commands.rpmOffset);
-        telemetry.addData("Total Target RPM", commands.targetRPM + commands.rpmOffset);
-        telemetry.addData("Flywheel Actual RPM", hardware.flywheel.getVelocity());
-        telemetry.addData("Hood Position", hardware.hood.getPosition());
+        //update telemetry (if needed)
+        if (periodElapsed(now, lastTelemetryNanos, TELEMETRY_PERIOD_MS)){
+            telemetry.addLine("Robot Data");
+            telemetry.addData("Robot X", robotPose.x());
+            telemetry.addData("Robot Y", robotPose.y());
+            telemetry.addData("Robot Heading", robotPose.heading());
+            telemetry.addData("Alliance", alliance);
+            telemetry.addLine();
+            telemetry.addLine("Targeting Data");
+            telemetry.addData("Current Target", currentTarget);
+            telemetry.addData("Distance to Target", distToTarget);
+            telemetry.addData("Angle to Target", angleToTarget);
+            telemetry.addData("Turret Point Offset", turretPointOffset);
+            telemetry.addLine();
+            telemetry.addLine("Shooter Data");
+            telemetry.addData("Flywheel Target RPM", commands.targetRPM);
+            telemetry.addData("RPM Offset", commands.rpmOffset);
+            telemetry.addData("Total Target RPM", commands.targetRPM + commands.rpmOffset);
+            telemetry.addData("Flywheel Actual RPM", hardware.flywheel.getVelocity());
+            telemetry.addData("Hood Position", hardware.hood.getPosition());
+            telemetry.addLine();
+            telemetry.addData("Loop Time", (now - lastTelemetryNanos) / 1e6 / loopsSinceTelemetry);
+
+            lastTelemetryNanos = now;
+            loopsSinceTelemetry = 0;
+        }
     }
 
     @Override
     public void stop(){
         OpModeStorage.autonomousEndPose = null;
         OpModeStorage.poseStored = false;
+    }
+
+    private void relocalizeAtPose(Pose pose){
+        follower.setPose(pose);
+
+        if (follower.holding()){
+            follower.hold(follower.pose());
+        }
+    }
+
+    private static boolean periodElapsed(long now, long last, double periodMs){
+        return now - last >= periodMs * 1e6;
     }
 }

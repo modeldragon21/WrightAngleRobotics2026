@@ -3,7 +3,6 @@ package org.firstinspires.ftc.teamcode.opmodes.auto;
 import static com.pedropathing.ivy.Scheduler.execute;
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.commands.Commands.waitMs;
-import static com.pedropathing.ivy.commands.Commands.waitUntil;
 import static com.pedropathing.ivy.groups.Groups.race;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
@@ -13,6 +12,7 @@ import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
+import com.pedropathing.ivy.behaviors.EndCondition;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.interpolator.Interpolator;
@@ -22,42 +22,39 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import org.firstinspires.ftc.teamcode.config.CompBot2026Config;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-import dev.frozenmilk.util.collections.Cons;
-
 @Autonomous(name = "UpPartnerAuto", group = "Autos")
 public class UpPartnerAuto extends OpMode {
     private final CompBot2026Config.Hardware hardware = CompBot2026Config.hardware;
     private final CompBot2026Config.Commands commands = CompBot2026Config.commands;
     private final CompBot2026Config.Field field = CompBot2026Config.field;
+    private final CompBot2026Config.PositionStorage positionStorage = CompBot2026Config.positionStorage;
 
     private Follower follower;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    private final Pose start = poseFactory.of(102.5, 135.5, 90);
-    private final Pose point1 = poseFactory.of(118, 94.5, 0);
-    private final Pose point2 = poseFactory.of(127, 94.5, 0);
-    private final Pose point3Start = poseFactory.of(127, 94.5, 0);
-    private final Pose point3 = poseFactory.of(118, 94.5, 0);
-    private final Pose point4Start = poseFactory.of(118, 94.5, 0);
-    private final Pose point4 = poseFactory.of(94.5, 119, 250);
-    private final Pose point5 = poseFactory.of(134.5, 136, 0);
-    private final Pose point5Control1 = poseFactory.of(101, 136, 0);
-    private final Pose point5Segment1Start = poseFactory.of(134.5, 136, 250);
-    private final Pose point5Segment1End = poseFactory.of(134.5, 136, 0);
-    private final Pose point5Segment2Heading = poseFactory.of(134.5, 136, 0);
-    private final Pose point6 = poseFactory.of(94.5, 119, 0);
-    private final Pose point7 = poseFactory.of(131, 47, 180);
-    private final Pose point7Control1 = poseFactory.of(131, 85, 0);
-    private final Pose point7Segment2Start = poseFactory.of(131, 47, 280);
-    private final Pose point7Segment2End = poseFactory.of(131, 47, 180);
+    private final Pose start = poseFactory.of(102.5, 135.5, 0);
+    private final Pose path1 = poseFactory.of(135, 135.5, 0);
+    private final Pose point2 = poseFactory.of(106, 119, -115);
+    private final Pose point2Segment1Heading = poseFactory.of(106, 119, 0);
+    private final Pose point2Segment2Start = poseFactory.of(106, 119, 0);
+    private final Pose point2Segment2End = poseFactory.of(106, 119, 245);
+    private final Pose point3Start = poseFactory.of(106, 119, 245);
+    private final Pose point3 = poseFactory.of(129, 95, 0);
+    private final Pose point3Control1 = poseFactory.of(106, 95, 0);
+    private final Pose point3a = poseFactory.of(124, 95, 0);
+    private final Pose point4Start = poseFactory.of(129, 95, 0);
+    private final Pose point4 = poseFactory.of(106, 119, 285);
+    private final Pose point5 = poseFactory.of(130, 48, -180);
+    private final Pose point5Segment2Start = poseFactory.of(130, 48, -71.3233);
+    private final Pose point5Segment2End = poseFactory.of(130, 48, 180);
 
     public String currentTarget;
     private double targetX;
     private double targetY;
     private double angleToTarget;
     private double distToTarget;
-    public String alliance;
+    public String alliance = "blue";
     public double turretOffset = 0;
 
     @Override
@@ -82,6 +79,7 @@ public class UpPartnerAuto extends OpMode {
     public void start(){
         schedule(firstTip());
         resetRuntime();
+        hardware.limelight.start();
     }
 
     @Override
@@ -133,72 +131,102 @@ public class UpPartnerAuto extends OpMode {
         }
     }
 
+    public void stop(){
+        hardware.limelight.stop();
+        positionStorage.autonomousEndPose = follower.pose();
+    }
+
     public Command firstTip(){
         return sequential(
+                commands.changeTurretOffset(-2),
                 commands.startFlywheel,
+                waitMs(500),
                 commands.startShootRoutine,
-                waitMs(2000),
+                waitMs(1500),
                 commands.stopShootRoutine,
                 commands.stopFlywheel,
-                follow(follower, path1()),
-                commands.lowerFlowerIntake,
+                commands.changeTurretOffset(2),
                 commands.startIntake,
-                waitMs(100),
-                race(follow(follower, path2()), waitMs(1000)),
-                waitMs(1500),
-                follow(follower, path3()),
+                race(follow(follower, path1()), waitMs(1500)),
+                waitMs(1000),
                 commands.stopIntake,
-                follow(follower, path4()),
-                race(waitUntil(() -> commands.checkForHiveCell() != null), waitMs(15000)),
-                thirdTip()
+                follow(follower, path2()),
+                waitMs(1000),
+                race(lookForHive, wait)
         );
     }
 
-    public Command thirdTip(){
-        if (getRuntime() < 18){
-            return sequential(
-                    commands.startFlywheel,
-                    commands.startShootRoutine,
-                    waitMs(2000),
-                    commands.stopShootRoutine,
-                    commands.stopFlywheel,
-                    commands.startIntake,
-                    follow(follower, path5()),
-                    waitMs(1000),
-                    commands.stopIntake,
-                    follow(follower, path6()),
-                    commands.startFlywheel,
-                    commands.startShootRoutine,
-                    waitMs(2000),
-                    commands.stopShootRoutine,
-                    commands.stopFlywheel,
-                    follow(follower, path7())
-            );
-        }
-        else{
-            return sequential(
-                    follow(follower, path8())
-            );
-        }
+    public Command wait = Command.build()
+            .setDone(() -> getRuntime() > 20)
+            .setEnd(endCondition -> {
+               if (!endCondition.equals(EndCondition.INTERRUPTED)){
+                   schedule(park());
+               }
+            });
 
+    public Command lookForHive = Command.build()
+            .setDone(() -> commands.checkForHiveCell() != null)
+            .setEnd(endCondition -> {
+                if (!endCondition.equals(EndCondition.INTERRUPTED)){
+                    schedule(thirdTip());
+                }
+            });
+
+    public Command thirdTip(){
+        return sequential(
+                commands.startFlywheel,
+                waitMs(700),
+                commands.startShootRoutine,
+                waitMs(1500),
+                commands.stopShootRoutine,
+                commands.stopFlywheel,
+                commands.lowerFlowerIntake,
+                commands.startIntake,
+                race(follow(follower, path3()), waitMs(1000)),
+                waitMs(500),
+                follow(follower, path3a()),
+                waitMs(500),
+                race(follow(follower, path3b()), waitMs(500)),
+                waitMs(500),
+                follow(follower, path4()),
+                commands.changeHoodOffset(0.01),
+                commands.startFlywheel,
+                commands.startShootRoutine,
+                waitMs(1500),
+                commands.stopShootRoutine,
+                commands.stopFlywheel,
+                commands.raiseFlowerIntake,
+                follow(follower, path5())
+        );
+    }
+
+    public Command park(){
+        return sequential(
+                follow(follower, abort())
+        );
     }
 
     public Path path1() {
-        return Paths.line(start, point1).constant(point1);
+        return Paths.line(start, path1).constant(path1)
+                .with(
+                        Constants.foresightConfig.maxDecelerationConstraint.at(0.5)
+                );
     }
 
     public Path path2() {
-        return Paths.line(point1, point2).constant(point2)
-                .with(
-                        Constants.foresightConfig.maxPathSpeed.at(0.5)
-                );
+        return Paths.line(path1, point2).heading(Interpolator.piecewise().until(0.4039, Interpolator.constant(point2Segment1Heading)).until(1, Interpolator.linear(point2Segment2Start, point2Segment2End)));
     }
 
     public Path path3() {
-        return Paths.line(point3Start, point3).linear(point3Start, point3)
-                .with(
-                        Constants.foresightConfig.maxPathSpeed.at(0.5)
-                );
+        return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
+    }
+
+    public Path path3a(){
+        return Paths.line(point3, point3a).constant(point3a);
+    }
+
+    public Path path3b(){
+        return Paths.line(point3a, point3).constant(point3);
     }
 
     public Path path4() {
@@ -206,18 +234,10 @@ public class UpPartnerAuto extends OpMode {
     }
 
     public Path path5() {
-        return Paths.curve(point4, point5Control1, point5).heading(Interpolator.piecewise().until(0.4026, Interpolator.linear(point5Segment1Start, point5Segment1End)).until(1, Interpolator.constant(point5Segment2Heading)));
+        return Paths.line(point4, point5).heading(Interpolator.piecewise().until(0.7025, Interpolator.tangent).until(1, Interpolator.linear(point5Segment2Start, point5Segment2End)));
     }
 
-    public Path path6() {
-        return Paths.line(point5, point6).constant(point6);
-    }
-
-    public Path path7() {
-        return Paths.curve(point6, point7Control1, point7).heading(Interpolator.piecewise().until(0.7993, Interpolator.tangent).until(1, Interpolator.linear(point7Segment2Start, point7Segment2End)));
-    }
-
-    public Path path8(){
-        return Paths.curve(point4, point7Control1, point7).heading(Interpolator.piecewise().until(0.7993, Interpolator.tangent).until(1, Interpolator.linear(point7Segment2Start, point7Segment2End)));
+    public Path abort(){
+        return Paths.line(point2, point5).heading(Interpolator.piecewise().until(0.7025, Interpolator.tangent).until(1, Interpolator.linear(point5Segment2Start, point5Segment2End)));
     }
 }
